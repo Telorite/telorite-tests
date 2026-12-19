@@ -1,13 +1,11 @@
 //! Mock bot that sends requests to the fake server
 use std::{
-    env,
     fmt::Debug,
     hash::Hash,
     mem::discriminant,
-    sync::{atomic::AtomicI32, Arc, Mutex, MutexGuard, PoisonError},
+    sync::{atomic::AtomicI32, Arc, Mutex},
 };
 
-use lazy_static::lazy_static;
 use teloxide::{
     dispatching::{
         dialogue::{ErasedStorage, GetChatId, InMemStorage, Storage},
@@ -29,10 +27,6 @@ use crate::{
     utils::{assert_eqn, default_distribution_function, find_chat_id},
 };
 
-lazy_static! {
-    static ref BOT_LOCK: Mutex<()> = Mutex::new(());
-}
-
 const DEFAULT_STACK_SIZE: usize = 8 * 1024 * 1024;
 
 /// A mocked bot that sends requests to the fake server
@@ -43,6 +37,8 @@ const DEFAULT_STACK_SIZE: usize = 8 * 1024 * 1024;
 /// `MockBot<Box<dyn std::error::Error + Send + Sync>, teloxide_tests::mock_bot::DistributionKey>`
 ///
 /// [`new`]: crate::MockBot::new
+type HandlerFactory<E> = dyn Fn(Bot) -> Arc<dyn ErrorHandler<E> + Send + Sync> + Send + Sync;
+
 pub struct MockBot<Err, Key> {
     /// The bot with a fake server url
     pub bot: Bot,
@@ -62,7 +58,7 @@ pub struct MockBot<Err, Key> {
 
     current_update_id: AtomicI32,
     state: Arc<Mutex<State>>,
-    _bot_lock: Option<MutexGuard<'static, ()>>,
+    error_handler_factory: Option<Arc<HandlerFactory<Err>>>,
 }
 
 impl<Err> MockBot<Err, DistributionKey>
@@ -70,10 +66,8 @@ where
     Err: Debug + Send + Sync + 'static,
 {
     /// Creates a new MockBot, using something that can be turned into Updates, and a handler tree.
-    /// You can't create a new bot while you have another bot in scope. Otherwise you will have a
-    /// lot of race conditions. If you still somehow manage to create two bots at the same time
-    /// (idk how),
-    /// please look into [this crate for serial testing](https://crates.io/crates/serial_test)
+    /// Each mock owns its server and state. If handlers share an external
+    /// database or files, manage that resource's isolation in your test.
     ///
     /// The `update` is just any Mock type, like `MockMessageText` or `MockCallbackQuery` or
     /// `vec![MockMessagePhoto]` if you want! All updates will be sent consecutively and asynchronously.
@@ -131,9 +125,6 @@ where
         let current_update_id = AtomicI32::new(42);
         let state = Arc::new(Mutex::new(State::default()));
 
-        // If the lock is poisoned, we don't care, some other bot panicked and can't do anything
-        let lock = Some(BOT_LOCK.lock().unwrap_or_else(PoisonError::into_inner));
-
         Self {
             bot,
             me: MockMe::new().build(),
@@ -143,7 +134,7 @@ where
             stack_size: DEFAULT_STACK_SIZE,
             error_handler: LoggingErrorHandler::new(),
             distribution_f: default_distribution_function,
-            _bot_lock: lock,
+            error_handler_factory: None,
             current_update_id,
             state,
         }
@@ -181,7 +172,7 @@ where
             stack_size,
             error_handler,
             distribution_f: _,
-            _bot_lock,
+            error_handler_factory,
             current_update_id,
             state,
         } = MockBot::new(update, handler_tree);
@@ -195,7 +186,7 @@ where
             stack_size,
             error_handler,
             distribution_f: f,
-            _bot_lock,
+            error_handler_factory,
             current_update_id,
             state,
         }
@@ -223,6 +214,16 @@ where
     /// Sets the error_handler for Dispather
     pub fn error_handler(&mut self, handler: Arc<dyn ErrorHandler<Err> + Send + Sync>) {
         self.error_handler = handler;
+        self.error_handler_factory = None;
+    }
+
+    /// Builds an error handler for each dispatch using the loopback-configured bot.
+    /// This is useful for handlers that send responses when reporting errors.
+    pub fn error_handler_with_bot(
+        &mut self,
+        factory: impl Fn(Bot) -> Arc<dyn ErrorHandler<Err> + Send + Sync> + Send + Sync + 'static,
+    ) {
+        self.error_handler_factory = Some(Arc::new(factory));
     }
 
     /// Just inserts the updates into the state, returning them
@@ -256,7 +257,10 @@ where
         let deps = self.dependencies.clone();
         let stack_size = self.stack_size;
         let distribution_f = self.distribution_f.clone();
-        let error_handler = self.error_handler.clone();
+        let error_handler = self.error_handler_factory.as_ref()
+            .map_or_else(|| self.error_handler.clone(), |factory| factory(bot.clone()));
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let _cancel_on_drop = cancel.clone().drop_guard();
 
         tokio::task::spawn_blocking(move || {
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -265,16 +269,17 @@ where
                 .build()
                 .unwrap();
             runtime.block_on(async {
-                Dispatcher::builder(bot.clone(), handler_tree.clone())
+                let mut dispatcher = Dispatcher::builder(bot, handler_tree)
                     .dependencies(deps)
                     .distribution_function(distribution_f)
                     .error_handler(error_handler)
-                    .build()
-                    .dispatch_with_listener(
-                        InsertingListener { updates },
-                        LoggingErrorHandler::new(),
-                    )
-                    .await;
+                    .build();
+                tokio::select! {
+                    _ = cancel.cancelled() => {},
+                    _ = dispatcher.dispatch_with_listener(
+                        InsertingListener { updates }, LoggingErrorHandler::new()
+                    ) => {},
+                }
             });
         })
         .await
@@ -286,8 +291,9 @@ where
     /// with `get_responses`. All the responses are unique to that dispatch, and will be erased for
     /// every new dispatch.
     ///
-    /// This method overrides env variables `TELOXIDE_TOKEN` and `TELOXIDE_API_URL`, so anyone can
-    /// call `Bot::from_env()` and get an actual bot that is connected to the fake server
+    /// The dispatcher injects the loopback-configured `Bot`. Pass it to code that
+    /// needs it instead of calling `Bot::from_env()`. This mock never changes
+    /// process environment variables.
     pub async fn dispatch(&mut self) {
         self.state.lock().unwrap().reset();
 
@@ -299,10 +305,7 @@ where
         self.insert_updates(&mut updates);
 
         let api_url = reqwest::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap();
-        let bot = self.bot.clone().set_api_url(api_url.clone());
-
-        env::set_var("TELOXIDE_TOKEN", bot.token());
-        env::set_var("TELOXIDE_API_URL", api_url.to_string());
+        let bot = self.bot.clone().set_api_url(api_url);
 
         self.run_updates(bot, updates).await;
 

@@ -1,7 +1,6 @@
 use std::{
     fmt::Display,
     sync::{Arc, RwLock},
-    thread,
 };
 
 use chrono::Utc;
@@ -560,12 +559,14 @@ async fn test_panic() {
 }
 
 pub struct MyErrorHandler {
+    bot: Option<Bot>,
     errors: Arc<RwLock<Vec<String>>>,
 }
 
 impl MyErrorHandler {
     pub fn new() -> Self {
         Self {
+            bot: None,
             errors: Arc::new(RwLock::new(vec![])),
         }
     }
@@ -580,30 +581,25 @@ where
     E: std::fmt::Debug + Display + 'static + Sync + Send,
 {
     fn handle_error(self: Arc<Self>, error: E) -> BoxFuture<'static, ()> {
-        thread::spawn(|| {
-            respond_to_error();
-        })
-        .join()
-        .unwrap();
-
         self.errors.write().unwrap().push(format!("{error:?}"));
-        Box::pin(async {})
+        Box::pin(async move {
+            if let Some(bot) = &self.bot {
+                bot.send_message(ChatId(MockUser::ID as i64), "Error detected!")
+                    .await
+                    .unwrap();
+            }
+        })
     }
-}
-
-#[tokio::main]
-async fn respond_to_error() {
-    let bot = Bot::from_env();
-    bot.send_message(ChatId(MockUser::ID as i64), "Error detected!")
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
 async fn test_error_handler() {
     let mut bot = MockBot::new(MockMessageText::new().text("/panic"), get_schema());
     let error_handler = Arc::new(MyErrorHandler::new());
-    bot.error_handler(error_handler.clone());
+    let errors = error_handler.errors.clone();
+    bot.error_handler_with_bot(move |bot| {
+        Arc::new(MyErrorHandler { bot: Some(bot), errors: errors.clone() })
+    });
 
     bot.dispatch_and_check_last_text("Error detected!").await;
 
@@ -1352,4 +1348,17 @@ mod upstream_audit {
         assert!(messages.iter().any(|m| m.chat.id == ChatId(7) && m.text() == Some("first chat")));
     }
 
+    #[tokio::test]
+    async fn dispatch_restores_only_test_process_env() {
+        std::env::set_var("TELOXIDE_TOKEN", "synthetic-prior-value");
+        std::env::remove_var("TELOXIDE_API_URL");
+        let mut mock = MockBot::new(MockMessageText::new(), noop());
+        mock.dispatch().await;
+        let token = std::env::var("TELOXIDE_TOKEN").unwrap();
+        let api = std::env::var_os("TELOXIDE_API_URL");
+        std::env::remove_var("TELOXIDE_TOKEN");
+        std::env::remove_var("TELOXIDE_API_URL");
+        assert_eq!(token, "synthetic-prior-value");
+        assert_eq!(api, None);
+    }
 }

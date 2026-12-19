@@ -50,7 +50,7 @@ pub mod responses;
 
 pub(crate) struct ServerManager {
     pub port: u16,
-    server: JoinHandle<()>,
+    server: Option<JoinHandle<()>>,
     cancel_token: CancellationToken,
 }
 
@@ -71,18 +71,27 @@ impl ServerManager {
             tx,
         ));
         // Waits until the server is ready
-        rx.recv().await;
+        if rx.recv().await.is_none() {
+            return Err(io::Error::other("mock server did not start").into());
+        }
 
         Ok(Self {
             port,
             cancel_token,
-            server,
+            server: Some(server),
         })
     }
 
-    pub(crate) async fn stop(self) -> Result<(), JoinError> {
+    pub(crate) async fn stop(mut self) -> Result<(), JoinError> {
         self.cancel_token.cancel();
-        self.server.await
+        self.server.take().expect("server task not stopped yet").await
+    }
+}
+
+impl Drop for ServerManager {
+    fn drop(&mut self) {
+        // A cancelled or unwinding dispatch still signals the server task.
+        self.cancel_token.cancel();
     }
 }
 
@@ -94,7 +103,9 @@ async fn run_server(
     tx: Sender<()>,
 ) {
     let server = create_server(listener, me, state).unwrap();
-    tx.send(()).await.unwrap();
+    if tx.send(()).await.is_err() {
+        return;
+    }
     let server_handle = server.handle();
 
     tokio::spawn(async move {

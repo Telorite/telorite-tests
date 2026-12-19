@@ -151,3 +151,12 @@ Please see [CONTRIBUTING.md](https://github.com/LasterAlex/teloxide_tests/blob/m
 ## Special thanks to
 
 The teloxide team! They made an absolutely incredible library with amazing internal documentation, which helped me a lot during development! It is an amazing project, and i'm happy i'm able to add to it something useful!
+
+
+### Mock bot configuration
+
+A dispatch injects a loopback-configured `Bot` into the handler tree. Pass
+it explicitly to helpers instead of reconstructing it with `Bot::from_env()`.
+For custom error handlers that send replies, configure a factory with
+`MockBot::error_handler_with_bot`. Mock dispatches never modify process
+environment variables; each instance has its own server and mock state.
