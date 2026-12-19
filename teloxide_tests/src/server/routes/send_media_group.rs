@@ -79,7 +79,7 @@ pub async fn send_media_group(
                 mock_message.file_name = Some(audio.file_name.clone());
                 mock_message.file_id = file_id;
                 mock_message.file_unique_id = file_unique_id;
-                mock_message.file_size = audio.file_data.bytes().len() as u32;
+                mock_message.file_size = audio.file_data.len() as u32;
                 mock_message.mime_type = mime_guess::from_path(&audio.file_name).first();
 
                 mock_message.id = MessageId(last_id + 1);
@@ -107,7 +107,7 @@ pub async fn send_media_group(
                 mock_message.file_name = Some(document.file_name.clone());
                 mock_message.file_id = file_id;
                 mock_message.file_unique_id = file_unique_id;
-                mock_message.file_size = document.file_data.bytes().len() as u32;
+                mock_message.file_size = document.file_data.len() as u32;
                 mock_message.mime_type = mime_guess::from_path(&document.file_name).first();
 
                 mock_message.id = MessageId(last_id + 1);
@@ -135,7 +135,7 @@ pub async fn send_media_group(
 
                 mock_photo.file_id = file_id;
                 mock_photo.file_unique_id = file_unique_id;
-                mock_photo.file_size = photo.file_data.bytes().len() as u32;
+                mock_photo.file_size = photo.file_data.len() as u32;
 
                 mock_message.photo = vec![mock_photo.build()];
 
@@ -168,7 +168,7 @@ pub async fn send_media_group(
                 mock_video.duration = video.duration.unwrap_or(Seconds::from_seconds(1));
                 mock_video.file_id = file_id;
                 mock_video.file_unique_id = file_unique_id;
-                mock_video.file_size = video.file_data.bytes().len() as u32;
+                mock_video.file_size = video.file_data.len() as u32;
                 mock_video.file_name = Some(video.file_name.clone());
 
                 mock_message.video = mock_video.build();
@@ -221,14 +221,13 @@ impl SendMediaGroupBody {
             if raw_media_string.starts_with("attach://") {
                 let raw_name = raw_media_string.strip_prefix("attach://").unwrap();
                 let attachment = attachments
-                    .values()
-                    .find(|a| a.raw_name == raw_name)
+                    .get(raw_name)
                     .expect("No attachment was found!");
                 file_name = Some(attachment.file_name.clone());
                 file_data = attachment.file_data.clone();
             } else {
                 file_name = None;
-                file_data = raw_media_item.get("media").unwrap().to_string();
+                file_data = raw_media_string.as_bytes().to_vec();
             }
 
             let media_type = raw_media_item.get("type").unwrap();

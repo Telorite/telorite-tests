@@ -73,7 +73,7 @@ pub async fn send_sticker(
 pub struct SendMessageStickerBody {
     pub chat_id: BodyChatId,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub message_thread_id: Option<i64>,
     pub emoji: Option<String>,
     pub disable_notification: Option<bool>,

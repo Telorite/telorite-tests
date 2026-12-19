@@ -55,7 +55,7 @@ pub async fn send_video_note(
     message.file_unique_id = file_unique_id;
     message.duration = body.duration.unwrap_or(Seconds::from_seconds(0));
     message.length = body.length.unwrap_or(100);
-    message.file_size = body.file_data.bytes().len() as u32;
+    message.file_size = body.file_data.len() as u32;
     message.effect_id = body.message_effect_id.clone();
     message.business_connection_id = body.business_connection_id.clone();
 
@@ -82,7 +82,7 @@ pub struct SendMessageVideoNoteBody {
     pub chat_id: BodyChatId,
     pub message_thread_id: Option<i64>,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub duration: Option<Seconds>,
     pub length: Option<u32>,
     pub disable_notification: Option<bool>,

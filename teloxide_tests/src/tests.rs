@@ -636,7 +636,7 @@ async fn test_send_photo() {
     );
     assert_eq!(last_sent_message.caption_entities().unwrap().len(), 1);
     assert_eq!(last_sent_photo.bot_request.file_name, "test.jpg");
-    assert_eq!(last_sent_photo.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_photo.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -654,7 +654,7 @@ async fn test_send_video() {
     );
     assert_eq!(last_sent_message.caption_entities().unwrap().len(), 1);
     assert_eq!(last_sent_video.bot_request.file_name, "test.mp4");
-    assert_eq!(last_sent_video.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_video.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -672,7 +672,7 @@ async fn test_send_audio() {
     );
     assert_eq!(last_sent_message.caption_entities().unwrap().len(), 1);
     assert_eq!(last_sent_audio.bot_request.file_name, "test.mp3");
-    assert_eq!(last_sent_audio.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_audio.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -690,7 +690,7 @@ async fn test_send_voice() {
     );
     assert_eq!(last_sent_message.caption_entities().unwrap().len(), 1);
     assert_eq!(last_sent_voice.bot_request.file_name, "test.mp3");
-    assert_eq!(last_sent_voice.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_voice.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -706,7 +706,7 @@ async fn test_send_video_note() {
         Some("/videonote")
     );
     assert_eq!(last_sent_video_note.bot_request.file_name, "test.mp4");
-    assert_eq!(last_sent_video_note.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_video_note.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -1361,4 +1361,26 @@ mod upstream_audit {
         assert_eq!(token, "synthetic-prior-value");
         assert_eq!(api, None);
     }
+    #[tokio::test]
+    async fn preserves_ordinary_document_bytes_and_length() {
+        let bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        let handler = Update::filter_message().endpoint({
+            let bytes = bytes.clone();
+            move |bot: Bot, msg: Message| {
+                let bytes = bytes.clone();
+                async move {
+                    bot.send_document(msg.chat.id, InputFile::memory(bytes).file_name("sample.png"))
+                        .await?;
+                    Result::<(), BoxError>::Ok(())
+                }
+            }
+        });
+        let mut mock = MockBot::new(MockMessageText::new().text("send document"), handler);
+        mock.dispatch().await;
+        let result = mock.get_responses();
+        let sent = result.sent_messages_document.last().unwrap();
+        assert_eq!(sent.message.document().unwrap().file.size, bytes.len() as u32);
+        assert_eq!(sent.bot_request.file_data, bytes);
+    }
+
 }

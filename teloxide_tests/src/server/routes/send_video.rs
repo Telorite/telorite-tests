@@ -61,7 +61,7 @@ pub async fn send_video(
     message.video = MockVideo::new()
         .file_id(file_id)
         .file_unique_id(file_unique_id)
-        .file_size(body.file_data.bytes().len() as u32)
+        .file_size(body.file_data.len() as u32)
         .file_name(body.file_name.clone())
         .width(body.width.unwrap_or(100))
         .height(body.height.unwrap_or(100))
@@ -90,7 +90,7 @@ pub struct SendMessageVideoBody {
     pub chat_id: BodyChatId,
     pub message_thread_id: Option<i64>,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub duration: Option<Seconds>,
     pub width: Option<u32>,
     pub height: Option<u32>,

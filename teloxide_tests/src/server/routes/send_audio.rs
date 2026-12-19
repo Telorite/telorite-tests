@@ -61,7 +61,7 @@ pub async fn send_audio(
     message.performer = body.performer.clone();
     message.title = body.title.clone();
     message.duration = body.duration.unwrap_or(Seconds::from_seconds(0));
-    message.file_size = body.file_data.bytes().len() as u32;
+    message.file_size = body.file_data.len() as u32;
     message.mime_type = Some(Mime::from_str("audio/mp3").unwrap());
     message.file_name = Some(body.file_name.clone());
 
@@ -86,7 +86,7 @@ pub struct SendMessageAudioBody {
     pub chat_id: BodyChatId,
     pub message_thread_id: Option<i64>,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub duration: Option<Seconds>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,

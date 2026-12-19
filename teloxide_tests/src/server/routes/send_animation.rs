@@ -63,7 +63,7 @@ pub async fn send_animation(
     message.file_name = Some(body.file_name.clone());
     message.file_id = file_id;
     message.file_unique_id = file_unique_id;
-    message.file_size = body.file_data.bytes().len() as u32;
+    message.file_size = body.file_data.len() as u32;
     message.duration = body.duration.unwrap_or(Seconds::from_seconds(0));
     message.width = body.width.unwrap_or(100);
     message.height = body.height.unwrap_or(100);
@@ -95,7 +95,7 @@ pub async fn send_animation(
 pub struct SendMessageAnimationBody {
     pub chat_id: BodyChatId,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub duration: Option<Seconds>,
     pub width: Option<u32>,
     pub height: Option<u32>,

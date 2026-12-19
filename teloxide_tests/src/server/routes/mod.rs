@@ -2,7 +2,6 @@ use std::{collections::HashMap, str::from_utf8};
 
 use actix_web::{error::ResponseError, http::header::ContentType, HttpResponse};
 use futures_util::{stream::StreamExt as _, TryStreamExt};
-use rand::distr::{Alphanumeric, SampleString};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use teloxide::{
@@ -93,7 +92,7 @@ pub enum MediaGroupInputMedia {
 pub struct MediaGroupInputMediaAudio {
     pub r#type: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,
     pub caption_entities: Option<Vec<MessageEntity>>,
@@ -106,7 +105,7 @@ pub struct MediaGroupInputMediaAudio {
 pub struct MediaGroupInputMediaDocument {
     pub r#type: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,
     pub caption_entities: Option<Vec<MessageEntity>>,
@@ -117,7 +116,7 @@ pub struct MediaGroupInputMediaDocument {
 pub struct MediaGroupInputMediaPhoto {
     pub r#type: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,
     pub caption_entities: Option<Vec<MessageEntity>>,
@@ -129,7 +128,7 @@ pub struct MediaGroupInputMediaPhoto {
 pub struct MediaGroupInputMediaVideo {
     pub r#type: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,
     pub caption_entities: Option<Vec<MessageEntity>>,
@@ -154,10 +153,25 @@ pub enum FileType {
     Animation,
 }
 
+impl FileType {
+    pub fn field_and_fallback_filename(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Photo => ("photo", "no_name.jpg"),
+            Self::Video => ("video", "no_name.mp4"),
+            Self::Audio => ("audio", "no_name.mp3"),
+            Self::Document => ("document", "no_name.txt"),
+            Self::Sticker => ("sticker", "no_name.png"),
+            Self::Voice => ("voice", "no_name.mp3"),
+            Self::VideoNote => ("video_note", "no_name.mp4"),
+            Self::Animation => ("animation", "no_name.gif"),
+        }
+    }
+}
+
 pub struct Attachment {
     pub raw_name: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
 }
 
 pub trait SerializeRawFields {
@@ -223,68 +237,22 @@ pub(crate) use check_if_message_exists;
 pub async fn get_raw_multipart_fields(
     payload: &mut actix_multipart::Multipart,
 ) -> (HashMap<String, String>, HashMap<String, Attachment>) {
-    let mut raw_fields: HashMap<String, Vec<u8>> = HashMap::new();
-    let mut raw_attachments: HashMap<String, (String, Vec<u8>)> = HashMap::new();
-
-    while let Ok(Some(mut field)) = payload.try_next().await {
-        let content_disposition = field.content_disposition().unwrap();
-        let name = content_disposition.get_name().unwrap().to_string();
-        let filename = content_disposition.get_filename().map(|s| s.to_string());
-
-        let mut field_data = Vec::new();
-        while let Some(chunk) = field.next().await {
-            let data = chunk.unwrap();
-            field_data.extend_from_slice(&data);
-        }
-
-        if let Some(fname) = filename {
-            // Treat raw_fields with filenames as raw_attachments
-            let mut attachment_key = fname.clone();
-            if raw_attachments.contains_key(&fname) {
-                // If two files have the same name, add a random string to the filename
-                attachment_key = fname
-                    .split('.')
-                    .enumerate()
-                    .map(|(i, s)| {
-                        if i == 0 {
-                            format!("{s}{}", Alphanumeric.sample_string(&mut rand::rng(), 5))
-                        } else {
-                            s.to_string()
-                        }
-                    })
-                    .collect::<Vec<String>>()
-                    .join(".");
-            }
-            raw_attachments.insert(attachment_key, (name, field_data));
-        } else {
-            raw_fields.insert(name, field_data);
-        }
-    }
-
-    // Now `raw_fields` contains all the regular fields and `raw_attachments` contains all the attachments.
-    // Process the raw_fields as needed.
     let mut fields = HashMap::new();
-    for (name, data) in raw_fields {
-        fields.insert(
-            name.to_string(),
-            from_utf8(data.as_slice()).unwrap().to_string(),
-        );
-    }
-
     let mut attachments = HashMap::new();
-    for (filename, data) in raw_attachments {
-        attachments.insert(
-            filename.to_string(),
-            Attachment {
-                raw_name: data.0.to_string(),
-                file_name: filename.to_string(),
-                file_data: from_utf8(&data.1)
-                    .unwrap_or("error_getting_data")
-                    .to_string(),
-            },
-        );
+    while let Ok(Some(mut field)) = payload.try_next().await {
+        let disposition = field.content_disposition().unwrap();
+        let name = disposition.get_name().unwrap().to_owned();
+        let file_name = disposition.get_filename().map(str::to_owned);
+        let mut data = Vec::new();
+        while let Some(chunk) = field.next().await {
+            data.extend_from_slice(&chunk.unwrap());
+        }
+        if let Some(file_name) = file_name {
+            attachments.insert(name.clone(), Attachment { raw_name: name, file_name, file_data: data });
+        } else {
+            fields.insert(name, from_utf8(&data).unwrap().to_owned());
+        }
     }
-
     (fields, attachments)
 }
 
