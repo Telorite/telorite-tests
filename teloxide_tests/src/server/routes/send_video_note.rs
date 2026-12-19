@@ -36,10 +36,11 @@ pub async fn send_video_note(
     message.has_protected_content = body.protect_content.unwrap_or(false);
 
     if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
+        let reply_chat_id = super::reply_chat_id(reply_parameters, chat.id);
+        check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
         let reply_to_message = lock
             .messages
-            .get_message(reply_parameters.message_id.0)
+            .get_message(reply_chat_id, reply_parameters.message_id.0)
             .unwrap();
         message.reply_to_message = Some(Box::new(reply_to_message.clone()));
     }

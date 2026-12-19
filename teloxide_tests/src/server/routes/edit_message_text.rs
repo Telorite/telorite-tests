@@ -35,9 +35,9 @@ pub async fn edit_message_text(
         body.message_id,
         body.inline_message_id.clone(),
     ) {
-        (Some(_), Some(message_id), None) => {
+        (Some(chat_id), Some(message_id), None) => {
             let mut lock = state.lock().unwrap();
-            let Some(old_message) = lock.messages.get_message(message_id) else {
+            let Some(old_message) = lock.messages.get_message(chat_id.chat().id, message_id) else {
                 return BotApiError::new(ApiError::MessageToEditNotFound).error_response();
             };
 
@@ -49,15 +49,15 @@ pub async fn edit_message_text(
             }
 
             lock.messages
-                .edit_message_field(message_id, "text", body.text.clone());
+                .edit_message_field(chat_id.chat().id, message_id, "text", body.text.clone());
             lock.messages.edit_message_field(
-                message_id,
+                chat_id.chat().id, message_id,
                 "entities",
                 body.entities.clone().unwrap_or(vec![]),
             );
             let message = lock
                 .messages
-                .edit_message_reply_markup(message_id, body.reply_markup.clone())
+                .edit_message_reply_markup(chat_id.chat().id, message_id, body.reply_markup.clone())
                 .unwrap();
 
             lock.responses.edited_messages_text.push(EditedMessageText {

@@ -36,7 +36,8 @@ pub async fn send_dice(
     // Random from 1 to 5 because it fits all the emoji
     message.value = (1 + rand::random::<u8>() % 5) as u8;
     if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
+        let reply_chat_id = super::reply_chat_id(reply_parameters, chat.id);
+        check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
     }
 
     let last_id = lock.messages.max_message_id();

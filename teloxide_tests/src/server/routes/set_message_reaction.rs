@@ -21,7 +21,7 @@ pub async fn set_message_reaction(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
 
-    check_if_message_exists!(lock, body.message_id);
+    check_if_message_exists!(lock, body.chat_id.chat().id, body.message_id);
 
     lock.responses.set_message_reaction.push(body.into_inner());
 

@@ -27,7 +27,7 @@ pub async fn delete_messages(
     // deleteMessages skips messages that are not found, no error is returned.
     let mut deleted_messages = lock
         .messages
-        .delete_messages(&bot_request.message_ids)
+        .delete_messages(bot_request.chat_id.chat().id, &bot_request.message_ids)
         .into_iter()
         .map(|m| DeletedMessage {
             message: m.clone(),

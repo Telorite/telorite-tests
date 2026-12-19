@@ -1324,4 +1324,32 @@ mod upstream_audit {
         assert!(res.is_err(), "default-state assertion silently masked a failed read");
     }
 
+    #[tokio::test]
+    async fn duplicate_local_ids_in_distinct_fixture_chats_stay_distinct() {
+        use crate::{server::ServerManager, state::State as MockState};
+        let state = Arc::new(std::sync::Mutex::new(MockState::default()));
+        for (chat, text) in [(7, "first chat"), (8, "second chat")] {
+            let mut msg = MockMessageText::new()
+                .id(99)
+                .text(text)
+                .chat(MockPrivateChat::new().id(chat).build())
+                .build();
+            state.lock().unwrap().add_message(&mut msg);
+        }
+        let server = ServerManager::start(MockMe::new().build(), state.clone()).await.unwrap();
+        let bot = Bot::new("mock-fixture:token").set_api_url(
+            url::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap(),
+        );
+        let edited = bot.edit_message_text(ChatId(8), MessageId(99), "edited second").await;
+        server.stop().await.unwrap();
+        let messages = &state.lock().unwrap().messages.messages;
+        assert_eq!(
+            edited.unwrap().chat.id,
+            ChatId(8),
+            "edit must not target first chat"
+        );
+        assert_eq!(messages.len(), 2);
+        assert!(messages.iter().any(|m| m.chat.id == ChatId(7) && m.text() == Some("first chat")));
+    }
+
 }

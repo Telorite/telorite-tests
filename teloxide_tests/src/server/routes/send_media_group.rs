@@ -41,11 +41,12 @@ pub async fn send_media_group(
     let business_connection_id = body.business_connection_id.clone();
     let mut reply_to_message = None;
     if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
+        let reply_chat_id = super::reply_chat_id(reply_parameters, chat.id);
+        check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
         // All of messages in the media group are replying to the same message
         reply_to_message = Some(Box::new(
             lock.messages
-                .get_message(reply_parameters.message_id.0)
+                .get_message(reply_chat_id, reply_parameters.message_id.0)
                 .unwrap(),
         ));
     }

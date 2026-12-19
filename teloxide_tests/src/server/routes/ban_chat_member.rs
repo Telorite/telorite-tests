@@ -26,7 +26,7 @@ pub async fn ban_chat_member(
                 && message.from.is_some()
                 && message.from.unwrap().id.0 == body.user_id
             {
-                lock.messages.delete_message(message.id.0);
+                lock.messages.delete_message(message.chat.id, message.id.0);
             }
         }
     }

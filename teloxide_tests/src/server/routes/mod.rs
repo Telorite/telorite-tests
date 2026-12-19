@@ -211,8 +211,8 @@ impl ResponseError for BotApiError {
 
 // TODO: replace usages with appropriate error values from teloxide::ApiError.
 macro_rules! check_if_message_exists {
-    ($lock:expr, $msg_id:expr) => {
-        if $lock.messages.get_message($msg_id).is_none() {
+    ($lock:expr, $chat_id:expr, $msg_id:expr) => {
+        if $lock.messages.get_message($chat_id, $msg_id).is_none() {
             return ErrorBadRequest("Message not found").into();
         }
     };
@@ -299,4 +299,17 @@ where
         })
         .to_string(),
     )
+}
+
+
+fn reply_chat_id(
+    parameters: &teloxide::types::ReplyParameters,
+    destination: teloxide::types::ChatId,
+) -> teloxide::types::ChatId {
+    use teloxide::types::{ChatId, Recipient};
+    match &parameters.chat_id {
+        Some(Recipient::Id(id)) => *id,
+        Some(Recipient::ChannelUsername(name)) => ChatId(BodyChatId::Text(name.clone()).id()),
+        None => destination,
+    }
 }

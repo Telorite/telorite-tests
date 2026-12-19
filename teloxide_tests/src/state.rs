@@ -18,8 +18,7 @@ impl State {
     }
 
     pub(crate) fn add_message(&mut self, message: &mut Message) {
-        let max_id = self.messages.max_message_id();
-        let maybe_message = self.messages.get_message(message.id.0);
+        let maybe_message = self.messages.get_message(message.chat.id, message.id.0);
 
         // If message exists in the database, and it isn't a default,
         // let it be, the user knows best
@@ -29,10 +28,6 @@ impl State {
                 message.id
             );
             return;
-        }
-
-        if message.id.0 <= max_id || maybe_message.is_some() {
-            message.id = MessageId(max_id + 1);
         }
 
         if let Some(file_meta) = find_file(serde_json::to_value(&message).unwrap()) {
@@ -47,12 +42,16 @@ impl State {
                 self.add_message(reply_message);
             }
         }
+        if message.id == MessageId(MockMessageText::ID) {
+            let max_id = self.messages.max_message_id();
+            message.id = MessageId(max_id.checked_add(1).expect("mock message IDs exhausted"));
+        }
         log::debug!("Inserted message with {}.", message.id);
         self.messages.add_message(message.clone());
     }
 
     pub(crate) fn edit_message(&mut self, message: &mut Message) {
-        let old_message = self.messages.get_message(message.id.0);
+        let old_message = self.messages.get_message(message.chat.id, message.id.0);
 
         if old_message.is_none() {
             log::error!(
