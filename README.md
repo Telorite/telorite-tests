@@ -29,143 +29,67 @@ If your bot depends on dptree directly, switch that dependency to
 `teloxide::dptree`. A registry `dptree` or upstream `teloxide` creates
 a different Rust type identity.
 
-## What this crate has
+## Test a handler
 
-- Easy testing of handlers with access to raw bot requests (see [hello_world_bot](examples/hello_world_bot/src/main.rs))
-- Support of dependencies, changes of `me`, distribution_function and multiple updates (see [album_bot](examples/album_bot/src/main.rs))
-- Syntactic sugar and native support for storage, dialogue and states (see [calculator_bot](examples/calculator_bot/src/tests.rs))
-- Fake file getting and downloading (see [file_download_bot](examples/file_download_bot/src/main.rs))
-- Ability to be used with databases (see [phrase_bot](examples/phrase_bot/src/main.rs))
+Declare the handler tree once and reuse it in the application and its tests.
+Pass the injected `Bot` to helpers; it sends requests only to the mock's
+loopback server during dispatch.
 
-## Examples
+```rust
+use teloxide::prelude::*;
+use teloxide_tests::{MockBot, MockMessageText};
 
-Simplified [[`hello_world_bot`]](examples/hello_world_bot/src/main.rs)
-```rust,ignore
 #[tokio::test]
-async fn test_hello_world() {
-    let message = MockMessageText::new().text("Hi!");
-    let mut bot = MockBot::new(message, handler_tree());
-    // Sends the message as if it was from a user
-    bot.dispatch().await;  
-
-    let responses = bot.get_responses();
-    let message = responses
-        .sent_messages
-        .last()
-        .expect("No sent messages were detected!");
-    assert_eq!(message.text(), Some("Hello World!"));
+async fn greets_the_sender() {
+    let handler = Update::filter_message().endpoint(|bot: Bot, msg: Message| async move {
+        bot.send_message("Hello!").chat_id(msg.chat.id).await?;
+        Ok::<(), teloxide::RequestError>(())
+    });
+    let mut mock = MockBot::new(MockMessageText::new().text("Hi"), handler);
+    mock.dispatch().await;
+    let responses = mock.get_responses();
+    assert_eq!(responses.sent_messages[0].text(), Some("Hello!"));
 }
 ```
 
-[[`file_download_bot`]](examples/file_download_bot/src/main.rs)
-```rust,ignore
-#[tokio::test]
-async fn test_not_a_document() {
-    let mut bot = MockBot::new(MockMessageText::new().text("Hi!"), handler_tree());
-    // Syntactic sugar
-    bot.dispatch_and_check_last_text("Not a document").await;
-}
+- Use `mock.dependencies(dptree::deps![state])` to supply application dependencies
+  or `mock.me(MockMe::new())` to change the bot's fixture.
+- Use `mock.update(...)` and dispatch again to retain the simulated chat state
+  while resetting captured responses.
+- `read_state()` distinguishes `Ok(None)` from a storage failure. Existing
+  assertion helpers fail loudly on storage errors instead of treating them as
+  the default dialogue state.
+- Error handlers that need to send a message can use
+  `MockBot::error_handler_with_bot` for the loopback-configured client.
 
-#[tokio::test]
-async fn test_download_document_and_check() {
-    let mut bot = MockBot::new(MockMessageDocument::new(), handler_tree());
-    bot.dispatch_and_check_last_text("Downloaded!").await;
-}
+See the [hello-world](examples/hello_world_bot), [album](examples/album_bot),
+[file-download](examples/file_download_bot), and
+[dialogue](examples/calculator_bot) examples.
+
+## What the mock does not simulate
+
+The mock implements a [subset of Bot API routes](teloxide_tests/src/server/routes).
+It is not a full Telegram server; notably, rich message edits and poll media
+are not implemented. Captured multipart uploads preserve their exact bytes;
+the download example still uses a dummy response. If handlers open a shared
+file, a database connection, or an external HTTP client, supply a test double
+or isolate that dependency separately.
+
+Each `MockBot` owns its server and captured state. Dispatch does not change
+`TELOXIDE_TOKEN` or `TELOXIDE_API_URL`. Existing tests that reconstruct the
+client with `Bot::from_env()` must use the injected client instead.
+The mock's default client settings are not a substitute for process-level
+network isolation when testing unrelated application code.
+
+## Development
+
+After fetching the pinned public dependencies, run:
+
+```sh
+cargo test --locked --offline --workspace
+cargo check --locked --offline --manifest-path examples/Cargo.toml --all-targets
 ```
 
-[[`calculator_bot`]](examples/calculator_bot/src/tests.rs)
-```rust,ignore
-#[tokio::test]
-async fn test_what_is_the_first_number() {
-    let mut bot = MockBot::new(MockCallbackQuery::new().data("add"), handler_tree());
-
-    bot.dependencies(deps![get_bot_storage().await]);
-    bot.set_state(State::WhatDoYouWant).await;
-
-    bot.dispatch_and_check_last_text_and_state(
-        text::ENTER_THE_FIRST_NUMBER,
-        State::GetFirstNumber {
-            operation: "add".to_owned(),
-        },
-    )
-    .await;
-}
-```
-
-You can see more useful examples at [examples/](examples)
-
-It is highly reccomended you read at least [`hello_world_bot`](examples/hello_world_bot/src/main.rs) (there is a lot of comments that explain how to use this crate which i removed in the README) and [`calculator_bot`](examples/calculator_bot/src/tests.rs) (it teaches about the syntactic sugar and working with dialogue)
-
-## How to implement it?
-
-Hopefully it is as easy as doing what happens in `./examples`
-
-1. Import the `teloxide_tests`
-2. Make your handler tree into a separate function (we are going to test it, after all)
-3. Create a mocked bot with something that can be turned into an update, like MockMessageText or MockMessagePhoto
-4. Add dependencies and/or a different bot using .dependencies(deps![]) and .me(MockedMe::new().build())
-5. Dispatch it with .dispatch().await
-6. Get the responses with .get_responses()
-7. Do the testing with the gotten responses
-8. If you want to re-use the current bot and state with a new update, just call .update(MockMessageText::new()) and follow from the 5th step!
-
-**Do NOT** use raw MockBot fields like bot.updates or bot.me to mutate the bot, unless you know what you are doing. Use given abstractions, and if some feature is missing, you can mention it in the github repo (or write it in the telegram group [@teloxide_tests](https://t.me/teloxide_tests))
-
-## Pitfalls
-
-1. Race conditions. They are, to my knowledge, the most difficult.
-
-2. And also when you use a method that is still not supported by this crate. Please refer to the docs to see, what endpoints are implemented in the latest release (or look at [server/routes](teloxide_tests/src/server/routes) files to look at the current endpoints)
-
-3. Maybe also the fact that the fake server actually checks the messages and files that are present, and it starts with a clean state. You can't just send a file by file_id or forward a message by an arbitrary message_id that was sent long ago, the bot wouldn't know what to do with it, so you need to separately add it by dispatching the bot with that update, so that it gets added as the user message to memory (you can change file_id and message_id in the mocked structs to anything you need).
-
-### Some errors associated with these race conditions:
-
-- trait `Send` is not implemented for `std::sync::MutexGuard<'static, ()>`
-
-  This means you can't share the bot between any threads, as you should not in any circumstance.
-
-- PoisonError(...)
-
-  You shouldn't see it, i tried to mitigate it, but if you do, it's not the problem, it just means that something else panicked and now the bot doesn't know, what to do. Just fix whatever was causing the problem, and poison errors should be gone.
-
-- Stupid bugs that change every time you run a test
-
-  You can use the crate [serial_test](https://crates.io/crates/serial_test), or try to add `drop(bot);` at the end of every test, and do everything AFTER calling `MockBot::new()`, as the bot creation makes a safe lock that prevent any race conditions.
-
-## Contributing
-
-Please see [CONTRIBUTING.md](CONTRIBUTING.md)
-
-## Todo
-
-- [x] Add dataset
-  - [x] Add dataset of chats
-  - [x] Add dataset of common messages
-  - [ ] Add dataset of queries (low priority)
-  - [ ] Add dataset of messages (low priority)
-  - [ ] Add structs without a category (low priority)
-- [x] Add fake server
-  - [x] Add most common endpoints
-  - [x] Add all common messages
-  - [ ] Add inline queries (low priority)
-  - [ ] Add all queries (low priority)
-  - [ ] Add all messages (super low priority)
-  - [ ] Add everything else (may never be done)
-- [x] Make mocked bot that sends requests to fake server
-- [x] Add tests to that bot
-- [x] Make it into a library
-- [x] Publish it when it is ready
-
-## Special thanks to
-
-The teloxide team! They made an absolutely incredible library with amazing internal documentation, which helped me a lot during development! It is an amazing project, and i'm happy i'm able to add to it something useful!
-
-
-### Mock bot configuration
-
-A dispatch injects a loopback-configured `Bot` into the handler tree. Pass
-it explicitly to helpers instead of reconstructing it with `Bot::from_env()`.
-For custom error handlers that send replies, configure a factory with
-`MockBot::error_handler_with_bot`. Mock dispatches never modify process
-environment variables; each instance has its own server and mock state.
+The example suite includes optional Redis/PostgreSQL integrations. Checking
+the targets does not start those services or run the applications. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
