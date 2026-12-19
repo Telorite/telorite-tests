@@ -2,7 +2,6 @@ use std::{collections::HashMap, str::from_utf8};
 
 use actix_web::{error::ResponseError, http::header::ContentType, HttpResponse};
 use futures_util::{stream::StreamExt as _, TryStreamExt};
-use rand::distr::{Alphanumeric, SampleString};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use teloxide::{
@@ -93,7 +92,7 @@ pub enum MediaGroupInputMedia {
 pub struct MediaGroupInputMediaAudio {
     pub r#type: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,
     pub caption_entities: Option<Vec<MessageEntity>>,
@@ -106,7 +105,7 @@ pub struct MediaGroupInputMediaAudio {
 pub struct MediaGroupInputMediaDocument {
     pub r#type: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,
     pub caption_entities: Option<Vec<MessageEntity>>,
@@ -117,7 +116,7 @@ pub struct MediaGroupInputMediaDocument {
 pub struct MediaGroupInputMediaPhoto {
     pub r#type: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,
     pub caption_entities: Option<Vec<MessageEntity>>,
@@ -129,7 +128,7 @@ pub struct MediaGroupInputMediaPhoto {
 pub struct MediaGroupInputMediaVideo {
     pub r#type: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub parse_mode: Option<ParseMode>,
     pub caption_entities: Option<Vec<MessageEntity>>,
@@ -154,10 +153,24 @@ pub enum FileType {
     Animation,
 }
 
+impl FileType {
+    pub fn field_and_fallback_filename(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Photo => ("photo", "no_name.jpg"),
+            Self::Video => ("video", "no_name.mp4"),
+            Self::Audio => ("audio", "no_name.mp3"),
+            Self::Document => ("document", "no_name.txt"),
+            Self::Sticker => ("sticker", "no_name.png"),
+            Self::Voice => ("voice", "no_name.mp3"),
+            Self::VideoNote => ("video_note", "no_name.mp4"),
+            Self::Animation => ("animation", "no_name.gif"),
+        }
+    }
+}
+
 pub struct Attachment {
-    pub raw_name: String,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
 }
 
 pub trait SerializeRawFields {
@@ -173,6 +186,7 @@ pub trait SerializeRawFields {
 #[derive(Debug, Serialize)]
 struct TelegramResponse {
     ok: bool,
+    error_code: u16,
     description: String,
 }
 
@@ -201,6 +215,7 @@ impl ResponseError for BotApiError {
     fn error_response(&self) -> HttpResponse<actix_web::body::BoxBody> {
         let response = TelegramResponse {
             ok: false,
+            error_code: self.status_code().as_u16(),
             description: self.error.to_string(),
         };
         HttpResponse::build(self.status_code())
@@ -211,9 +226,9 @@ impl ResponseError for BotApiError {
 
 // TODO: replace usages with appropriate error values from teloxide::ApiError.
 macro_rules! check_if_message_exists {
-    ($lock:expr, $msg_id:expr) => {
-        if $lock.messages.get_message($msg_id).is_none() {
-            return ErrorBadRequest("Message not found").into();
+    ($lock:expr, $chat_id:expr, $msg_id:expr) => {
+        if $lock.messages.get_message($chat_id, $msg_id).is_none() {
+            return super::bot_api_bad_request("Bad Request: Message not found");
         }
     };
 }
@@ -223,68 +238,28 @@ pub(crate) use check_if_message_exists;
 pub async fn get_raw_multipart_fields(
     payload: &mut actix_multipart::Multipart,
 ) -> (HashMap<String, String>, HashMap<String, Attachment>) {
-    let mut raw_fields: HashMap<String, Vec<u8>> = HashMap::new();
-    let mut raw_attachments: HashMap<String, (String, Vec<u8>)> = HashMap::new();
-
-    while let Ok(Some(mut field)) = payload.try_next().await {
-        let content_disposition = field.content_disposition().unwrap();
-        let name = content_disposition.get_name().unwrap().to_string();
-        let filename = content_disposition.get_filename().map(|s| s.to_string());
-
-        let mut field_data = Vec::new();
-        while let Some(chunk) = field.next().await {
-            let data = chunk.unwrap();
-            field_data.extend_from_slice(&data);
-        }
-
-        if let Some(fname) = filename {
-            // Treat raw_fields with filenames as raw_attachments
-            let mut attachment_key = fname.clone();
-            if raw_attachments.contains_key(&fname) {
-                // If two files have the same name, add a random string to the filename
-                attachment_key = fname
-                    .split('.')
-                    .enumerate()
-                    .map(|(i, s)| {
-                        if i == 0 {
-                            format!("{s}{}", Alphanumeric.sample_string(&mut rand::rng(), 5))
-                        } else {
-                            s.to_string()
-                        }
-                    })
-                    .collect::<Vec<String>>()
-                    .join(".");
-            }
-            raw_attachments.insert(attachment_key, (name, field_data));
-        } else {
-            raw_fields.insert(name, field_data);
-        }
-    }
-
-    // Now `raw_fields` contains all the regular fields and `raw_attachments` contains all the attachments.
-    // Process the raw_fields as needed.
     let mut fields = HashMap::new();
-    for (name, data) in raw_fields {
-        fields.insert(
-            name.to_string(),
-            from_utf8(data.as_slice()).unwrap().to_string(),
-        );
-    }
-
     let mut attachments = HashMap::new();
-    for (filename, data) in raw_attachments {
-        attachments.insert(
-            filename.to_string(),
-            Attachment {
-                raw_name: data.0.to_string(),
-                file_name: filename.to_string(),
-                file_data: from_utf8(&data.1)
-                    .unwrap_or("error_getting_data")
-                    .to_string(),
-            },
-        );
+    while let Ok(Some(mut field)) = payload.try_next().await {
+        let disposition = field.content_disposition().unwrap();
+        let name = disposition.get_name().unwrap().to_owned();
+        let file_name = disposition.get_filename().map(str::to_owned);
+        let mut data = Vec::new();
+        while let Some(chunk) = field.next().await {
+            data.extend_from_slice(&chunk.unwrap());
+        }
+        if let Some(file_name) = file_name {
+            attachments.insert(
+                name,
+                Attachment {
+                    file_name,
+                    file_data: data,
+                },
+            );
+        } else {
+            fields.insert(name, from_utf8(&data).unwrap().to_owned());
+        }
     }
-
     (fields, attachments)
 }
 
@@ -299,4 +274,85 @@ where
         })
         .to_string(),
     )
+}
+
+fn resolve_mock_reply(
+    messages: &crate::server::messages::Messages,
+    destination: teloxide::types::ChatId,
+    parameters: Option<&teloxide::types::ReplyParameters>,
+) -> Result<Option<Box<teloxide::types::Message>>, HttpResponse> {
+    use teloxide::types::Recipient;
+    let Some(parameters) = parameters else {
+        return Ok(None);
+    };
+    let Some(message_id) = parameters.message_id else {
+        return Err(bot_api_bad_request(
+            "Bad Request: The mock does not implement replies to ephemeral messages",
+        ));
+    };
+    let chat_id = reply_chat_id(parameters, destination);
+    // This mock does not resolve channel aliases to actual chats, so only
+    // consider a missing reply optional when it explicitly refers to the same chat.
+    let same_chat = parameters
+        .chat_id
+        .as_ref()
+        .is_none_or(|target| matches!(target, Recipient::Id(id) if *id == destination));
+    match messages.get_message(chat_id, message_id.0) {
+        Some(message) => Ok(Some(Box::new(message))),
+        None if same_chat && parameters.allow_sending_without_reply == Some(true) => Ok(None),
+        None => Err(bot_api_bad_request("Bad Request: Message not found")),
+    }
+}
+
+fn reply_chat_id(
+    parameters: &teloxide::types::ReplyParameters,
+    destination: teloxide::types::ChatId,
+) -> teloxide::types::ChatId {
+    use teloxide::types::{ChatId, Recipient};
+    match &parameters.chat_id {
+        Some(Recipient::Id(id)) => *id,
+        Some(Recipient::ChannelUsername(name)) => ChatId(BodyChatId::Text(name.clone()).id()),
+        None => destination,
+    }
+}
+
+fn bot_api_bad_request(description: &str) -> HttpResponse {
+    HttpResponse::BadRequest().json(TelegramResponse {
+        ok: false,
+        error_code: 400,
+        description: description.to_owned(),
+    })
+}
+
+pub(crate) async fn parse_text_form<T: serde::de::DeserializeOwned>(
+    mut payload: actix_multipart::Multipart,
+    string_fields: &[&str],
+    unsupported_fields: &[&str],
+) -> Result<T, HttpResponse> {
+    let (fields, attachments) = get_raw_multipart_fields(&mut payload).await;
+    if !attachments.is_empty()
+        || unsupported_fields
+            .iter()
+            .any(|key| fields.contains_key(*key))
+    {
+        return Err(bot_api_bad_request(
+            "Bad Request: mocked route does not implement these media fields",
+        ));
+    }
+    let body = fields
+        .into_iter()
+        .map(|(key, value)| {
+            let wire_value = if string_fields.contains(&key.as_str())
+                || key == "chat_id" && value.starts_with('@')
+            {
+                serde_json::Value::String(value)
+            } else {
+                serde_json::from_str(&value)
+                    .map_err(|_| bot_api_bad_request("Bad Request: invalid multipart field"))?
+            };
+            Ok((key, wire_value))
+        })
+        .collect::<Result<serde_json::Map<String, serde_json::Value>, HttpResponse>>()?;
+    serde_json::from_value(serde_json::Value::Object(body))
+        .map_err(|_| bot_api_bad_request("Bad Request: invalid multipart body"))
 }

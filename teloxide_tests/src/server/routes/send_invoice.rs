@@ -17,14 +17,14 @@ pub struct SendMessageInvoiceBody {
     pub provider_token: Option<String>,
     pub currency: String,
     pub prices: Vec<LabeledPrice>,
-    pub max_tip_amount: Option<u32>,
-    pub suggested_tip_amounts: Option<Vec<u32>>,
+    pub max_tip_amount: Option<u64>,
+    pub suggested_tip_amounts: Option<Vec<u64>>,
     pub start_parameter: Option<String>,
     pub provider_data: Option<String>,
     pub photo_url: Option<String>,
-    pub photo_size: Option<String>,
-    pub photo_width: Option<String>,
-    pub photo_height: Option<String>,
+    pub photo_size: Option<u32>,
+    pub photo_width: Option<u32>,
+    pub photo_height: Option<u32>,
     pub need_name: Option<bool>,
     pub need_phone_number: Option<bool>,
     pub need_email: Option<bool>,
@@ -44,6 +44,14 @@ pub async fn send_invoice(
     me: web::Data<Me>,
     state: web::Data<Mutex<State>>,
 ) -> impl Responder {
+    let minor_units: i128 = body
+        .prices
+        .iter()
+        .map(|price| i128::from(price.amount))
+        .sum();
+    let Ok(total_amount) = u64::try_from(minor_units) else {
+        return actix_web::error::ErrorBadRequest("Mock invoice total is out of range").into();
+    };
     let mut lock = state.lock().unwrap();
 
     let chat = body.chat_id.chat();
@@ -52,7 +60,8 @@ pub async fn send_invoice(
         .title(body.title.clone())
         .description(body.description.clone())
         .start_parameter(body.start_parameter.clone().unwrap_or("".to_owned()))
-        .total_amount(body.prices.first().unwrap().amount);
+        .currency(body.currency.clone())
+        .total_amount(total_amount);
     message.from = Some(me.user.clone());
 
     // Commented until teloxides new release

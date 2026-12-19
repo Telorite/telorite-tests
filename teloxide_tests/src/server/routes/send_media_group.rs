@@ -16,10 +16,8 @@ use super::{
     MediaGroupInputMediaVideo,
 };
 use crate::{
-    server::{routes::check_if_message_exists, SentMediaGroup},
-    state::State,
-    MockMessageAudio, MockMessageDocument, MockMessagePhoto, MockMessageVideo, MockPhotoSize,
-    MockVideo,
+    server::SentMediaGroup, state::State, MockMessageAudio, MockMessageDocument, MockMessagePhoto,
+    MockMessageVideo, MockPhotoSize, MockVideo,
 };
 
 pub async fn send_media_group(
@@ -36,19 +34,18 @@ pub async fn send_media_group(
         return ErrorBadRequest("Too few media items").into();
     }
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
     let protect_content = body.protect_content;
     let message_effect_id = body.message_effect_id.clone();
     let business_connection_id = body.business_connection_id.clone();
-    let mut reply_to_message = None;
-    if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
-        // All of messages in the media group are replying to the same message
-        reply_to_message = Some(Box::new(
-            lock.messages
-                .get_message(reply_parameters.message_id.0)
-                .unwrap(),
-        ));
-    }
+    let reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
     let media_group_id = MediaGroupId(Alphanumeric.sample_string(&mut rand::rng(), 16));
 
     let mut messages: Vec<Message> = vec![];
@@ -78,7 +75,7 @@ pub async fn send_media_group(
                 mock_message.file_name = Some(audio.file_name.clone());
                 mock_message.file_id = file_id;
                 mock_message.file_unique_id = file_unique_id;
-                mock_message.file_size = audio.file_data.bytes().len() as u32;
+                mock_message.file_size = audio.file_data.len() as u64;
                 mock_message.mime_type = mime_guess::from_path(&audio.file_name).first();
 
                 mock_message.id = MessageId(last_id + 1);
@@ -86,7 +83,7 @@ pub async fn send_media_group(
 
                 lock.files.push(teloxide::types::File {
                     meta: message.audio().unwrap().file.clone(),
-                    path: audio.file_name.clone(),
+                    path: Some(audio.file_name.clone()),
                 });
             }
             MediaGroupInputMedia::InputMediaDocument(document) => {
@@ -106,7 +103,7 @@ pub async fn send_media_group(
                 mock_message.file_name = Some(document.file_name.clone());
                 mock_message.file_id = file_id;
                 mock_message.file_unique_id = file_unique_id;
-                mock_message.file_size = document.file_data.bytes().len() as u32;
+                mock_message.file_size = document.file_data.len() as u64;
                 mock_message.mime_type = mime_guess::from_path(&document.file_name).first();
 
                 mock_message.id = MessageId(last_id + 1);
@@ -114,7 +111,7 @@ pub async fn send_media_group(
 
                 lock.files.push(teloxide::types::File {
                     meta: message.document().unwrap().file.clone(),
-                    path: document.file_name.clone(),
+                    path: Some(document.file_name.clone()),
                 });
             }
             MediaGroupInputMedia::InputMediaPhoto(photo) => {
@@ -134,7 +131,7 @@ pub async fn send_media_group(
 
                 mock_photo.file_id = file_id;
                 mock_photo.file_unique_id = file_unique_id;
-                mock_photo.file_size = photo.file_data.bytes().len() as u32;
+                mock_photo.file_size = photo.file_data.len() as u64;
 
                 mock_message.photo = vec![mock_photo.build()];
 
@@ -143,7 +140,7 @@ pub async fn send_media_group(
 
                 lock.files.push(teloxide::types::File {
                     meta: message.photo().unwrap().first().unwrap().clone().file,
-                    path: photo.file_name.clone(),
+                    path: Some(photo.file_name.clone()),
                 });
             }
             MediaGroupInputMedia::InputMediaVideo(video) => {
@@ -167,7 +164,7 @@ pub async fn send_media_group(
                 mock_video.duration = video.duration.unwrap_or(Seconds::from_seconds(1));
                 mock_video.file_id = file_id;
                 mock_video.file_unique_id = file_unique_id;
-                mock_video.file_size = video.file_data.bytes().len() as u32;
+                mock_video.file_size = video.file_data.len() as u64;
                 mock_video.file_name = Some(video.file_name.clone());
 
                 mock_message.video = mock_video.build();
@@ -177,7 +174,7 @@ pub async fn send_media_group(
 
                 lock.files.push(teloxide::types::File {
                     meta: message.video().unwrap().file.clone(),
-                    path: video.file_name.clone(),
+                    path: Some(video.file_name.clone()),
                 });
             }
         }
@@ -219,15 +216,12 @@ impl SendMediaGroupBody {
             let file_data;
             if raw_media_string.starts_with("attach://") {
                 let raw_name = raw_media_string.strip_prefix("attach://").unwrap();
-                let attachment = attachments
-                    .values()
-                    .find(|a| a.raw_name == raw_name)
-                    .expect("No attachment was found!");
+                let attachment = attachments.get(raw_name).expect("No attachment was found!");
                 file_name = Some(attachment.file_name.clone());
                 file_data = attachment.file_data.clone();
             } else {
                 file_name = None;
-                file_data = raw_media_item.get("media").unwrap().to_string();
+                file_data = raw_media_string.as_bytes().to_vec();
             }
 
             let media_type = raw_media_item.get("type").unwrap();

@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use serde::Deserialize;
 use teloxide::types::BusinessConnectionId;
 
@@ -20,7 +20,7 @@ pub async fn pin_chat_message(
     body: web::Json<PinChatMessageBody>,
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
-    check_if_message_exists!(lock, body.message_id);
+    check_if_message_exists!(lock, body.chat_id.chat().id, body.message_id);
     lock.responses.pinned_chat_messages.push(body.into_inner());
     make_telegram_result(true)
 }

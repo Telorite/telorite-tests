@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Mutex};
 
 use actix_multipart::Multipart;
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use serde::Deserialize;
 use teloxide::types::{BusinessConnectionId, EffectId, Me, ReplyMarkup, ReplyParameters};
 
@@ -9,7 +9,7 @@ use super::{get_raw_multipart_fields, make_telegram_result, BodyChatId};
 use crate::{
     proc_macros::SerializeRawFields,
     server::{
-        routes::{check_if_message_exists, Attachment, FileType, SerializeRawFields},
+        routes::{Attachment, FileType, SerializeRawFields},
         SentMessageSticker,
     },
     state::State,
@@ -27,6 +27,7 @@ pub async fn send_sticker(
         SendMessageStickerBody::serialize_raw_fields(&fields, &attachments, FileType::Sticker)
             .unwrap();
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
 
     let mut message = MockMessageSticker::new().chat(chat);
     message.from = Some(me.user.clone());
@@ -38,14 +39,14 @@ pub async fn send_sticker(
     // Idk how to get sticker kind and sticker format from this, sooooooooooo im not doing it,
     // ain't nobody testing that
 
-    if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
-        let reply_to_message = lock
-            .messages
-            .get_message(reply_parameters.message_id.0)
-            .unwrap();
-        message.reply_to_message = Some(Box::new(reply_to_message.clone()));
-    }
+    message.reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);
     }
@@ -55,7 +56,7 @@ pub async fn send_sticker(
 
     lock.files.push(teloxide::types::File {
         meta: message.sticker().unwrap().file.clone(),
-        path: body.file_name.to_owned(),
+        path: Some(body.file_name.to_owned()),
     });
     lock.responses.sent_messages.push(message.clone());
     lock.responses
@@ -72,7 +73,7 @@ pub async fn send_sticker(
 pub struct SendMessageStickerBody {
     pub chat_id: BodyChatId,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub message_thread_id: Option<i64>,
     pub emoji: Option<String>,
     pub disable_notification: Option<bool>,

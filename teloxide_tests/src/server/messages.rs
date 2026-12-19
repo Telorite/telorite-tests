@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use serde::Serialize;
-use teloxide::types::{Message, ReplyMarkup};
+use teloxide::types::{ChatId, Message, ReplyMarkup};
 
 #[derive(Default)]
 pub struct Messages {
@@ -15,15 +15,19 @@ impl Messages {
     }
 
     pub fn edit_message(&mut self, message: Message) -> Option<Message> {
-        self.messages.iter().find(|m| m.id == message.id)?; // Find the message (return None if not found)
+        self.messages
+            .iter()
+            .find(|m| m.chat.id == message.chat.id && m.id == message.id)?; // Find the message (return None if not found)
 
-        self.messages.retain(|m| m.id != message.id); // Remove the old message
+        self.messages
+            .retain(|m| m.chat.id != message.chat.id || m.id != message.id); // Remove the old message
         self.messages.push(message.clone()); // Add the new message
         Some(message) // Profit!
     }
 
     pub fn edit_message_field<T>(
         &mut self,
+        chat_id: ChatId,
         message_id: i32,
         field: &str,
         value: T,
@@ -31,31 +35,36 @@ impl Messages {
     where
         T: Serialize,
     {
-        let message = self.messages.iter().find(|m| m.id.0 == message_id)?; // Find the message
-                                                                            // (return None if not found)
+        let message = self
+            .messages
+            .iter()
+            .find(|m| m.chat.id == chat_id && m.id.0 == message_id)?; // Find the message
+                                                                      // (return None if not found)
 
         let mut json = serde_json::to_value(message).ok()?; // Convert the message to JSON
         json[field] = serde_json::to_value(value).ok()?; // Edit the field
         let new_message: Message = serde_json::from_value(json).ok()?; // Convert back to Message
 
-        self.messages.retain(|m| m.id.0 != message_id); // Remove the old message
+        self.messages
+            .retain(|m| m.chat.id != chat_id || m.id.0 != message_id); // Remove the old message
         self.messages.push(new_message.clone()); // Add the new message
         Some(new_message) // Profit!
     }
 
     pub fn edit_message_reply_markup(
         &mut self,
+        chat_id: ChatId,
         message_id: i32,
         reply_markup: Option<ReplyMarkup>,
     ) -> Option<Message> {
         match reply_markup {
             None => {
                 // Telegram deletes reply markup when `editMessageText` is called without any.
-                self.edit_message_field(message_id, "reply_markup", None::<()>)
+                self.edit_message_field(chat_id, message_id, "reply_markup", None::<()>)
             }
             // Only the inline keyboard can be inside of a message
             Some(ReplyMarkup::InlineKeyboard(reply_markup)) => {
-                self.edit_message_field(message_id, "reply_markup", reply_markup)
+                self.edit_message_field(chat_id, message_id, "reply_markup", reply_markup)
             }
             _ => unreachable!("Only InlineKeyboard is allowed"),
         }
@@ -63,33 +72,38 @@ impl Messages {
 
     pub fn add_message(&mut self, message: Message) -> Message {
         self.messages.push(message.clone());
-        self.last_message_id += 1;
+        self.last_message_id = self.last_message_id.max(message.id.0);
         message
     }
 
-    pub fn get_message(&self, message_id: i32) -> Option<Message> {
-        self.messages.iter().find(|m| m.id.0 == message_id).cloned()
+    pub fn get_message(&self, chat_id: ChatId, message_id: i32) -> Option<Message> {
+        self.messages
+            .iter()
+            .find(|m| m.chat.id == chat_id && m.id.0 == message_id)
+            .cloned()
     }
 
-    pub fn delete_message(&mut self, message_id: i32) -> Option<Message> {
+    pub fn delete_message(&mut self, chat_id: ChatId, message_id: i32) -> Option<Message> {
         let message = self
             .messages
             .iter()
-            .find(|m| m.id.0 == message_id)
+            .find(|m| m.chat.id == chat_id && m.id.0 == message_id)
             .cloned()?;
-        self.messages.retain(|m| m.id.0 != message_id);
+        self.messages
+            .retain(|m| m.chat.id != chat_id || m.id.0 != message_id);
         Some(message)
     }
 
-    pub fn delete_messages(&mut self, message_ids: &[i32]) -> Vec<Message> {
+    pub fn delete_messages(&mut self, chat_id: ChatId, message_ids: &[i32]) -> Vec<Message> {
         let message_ids: HashSet<i32> = message_ids.iter().cloned().collect();
         let deleted = self
             .messages
             .iter()
-            .filter(|m| message_ids.contains(&m.id.0))
+            .filter(|m| m.chat.id == chat_id && message_ids.contains(&m.id.0))
             .cloned()
             .collect();
-        self.messages.retain(|m| !message_ids.contains(&m.id.0));
+        self.messages
+            .retain(|m| m.chat.id != chat_id || !message_ids.contains(&m.id.0));
         deleted
     }
 }
@@ -146,7 +160,9 @@ mod tests {
                 .id(1)
                 .build(),
         );
-        let message = messages.get_message(1).unwrap();
+        let message = messages
+            .get_message(MockPrivateChat::new().build().id, 1)
+            .unwrap();
         assert_eq!(message.text().unwrap(), "321");
         assert_eq!(message.edit_date().unwrap(), &date);
     }
@@ -161,8 +177,15 @@ mod tests {
                 .id(1)
                 .build(),
         );
-        messages.edit_message_field(1, "text", "1234");
-        assert_eq!(messages.get_message(1).unwrap().text().unwrap(), "1234");
+        messages.edit_message_field(MockPrivateChat::new().build().id, 1, "text", "1234");
+        assert_eq!(
+            messages
+                .get_message(MockPrivateChat::new().build().id, 1)
+                .unwrap()
+                .text()
+                .unwrap(),
+            "1234"
+        );
     }
 
     #[test]
@@ -175,7 +198,14 @@ mod tests {
                 .id(1)
                 .build(),
         );
-        assert_eq!(messages.get_message(1).unwrap().text().unwrap(), "123");
+        assert_eq!(
+            messages
+                .get_message(MockPrivateChat::new().build().id, 1)
+                .unwrap()
+                .text()
+                .unwrap(),
+            "123"
+        );
     }
 
     #[test]
@@ -188,8 +218,11 @@ mod tests {
                 .id(1)
                 .build(),
         );
-        messages.delete_message(1);
-        assert_eq!(messages.get_message(1), None);
+        messages.delete_message(MockPrivateChat::new().build().id, 1);
+        assert_eq!(
+            messages.get_message(MockPrivateChat::new().build().id, 1),
+            None
+        );
     }
 
     #[test]
@@ -205,17 +238,29 @@ mod tests {
             );
         }
 
-        let deleted = messages.delete_messages(&[2, 3]);
+        let deleted = messages.delete_messages(MockPrivateChat::new().build().id, &[2, 3]);
 
         assert_eq!(deleted.len(), 2);
         assert_eq!(deleted[0].id, MessageId(2));
         assert_eq!(deleted[1].id, MessageId(3));
 
-        assert!(messages.get_message(1).is_some());
-        assert_eq!(messages.get_message(2), None);
-        assert_eq!(messages.get_message(3), None);
-        assert!(messages.get_message(4).is_some());
-        assert!(messages.get_message(5).is_some());
+        assert!(messages
+            .get_message(MockPrivateChat::new().build().id, 1)
+            .is_some());
+        assert_eq!(
+            messages.get_message(MockPrivateChat::new().build().id, 2),
+            None
+        );
+        assert_eq!(
+            messages.get_message(MockPrivateChat::new().build().id, 3),
+            None
+        );
+        assert!(messages
+            .get_message(MockPrivateChat::new().build().id, 4)
+            .is_some());
+        assert!(messages
+            .get_message(MockPrivateChat::new().build().id, 5)
+            .is_some());
     }
 
     #[test]
@@ -229,6 +274,7 @@ mod tests {
                 .build(),
         );
         messages.edit_message_reply_markup(
+            MockPrivateChat::new().build().id,
             1,
             Some(ReplyMarkup::InlineKeyboard(InlineKeyboardMarkup::new(
                 vec![vec![InlineKeyboardButton::callback("123", "123")]],
@@ -236,7 +282,7 @@ mod tests {
         );
         assert_eq!(
             messages
-                .get_message(1)
+                .get_message(MockPrivateChat::new().build().id, 1)
                 .unwrap()
                 .reply_markup()
                 .unwrap()

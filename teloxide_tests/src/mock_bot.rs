@@ -1,15 +1,11 @@
 //! Mock bot that sends requests to the fake server
 use std::{
-    env,
     fmt::Debug,
     hash::Hash,
     mem::discriminant,
-    panic,
-    sync::{atomic::AtomicI32, Arc, Mutex, MutexGuard, PoisonError},
+    sync::{atomic::AtomicI32, Arc, Mutex},
 };
 
-use gag::Gag;
-use lazy_static::lazy_static;
 use teloxide::{
     dispatching::{
         dialogue::{ErasedStorage, GetChatId, InMemStorage, Storage},
@@ -31,11 +27,9 @@ use crate::{
     utils::{assert_eqn, default_distribution_function, find_chat_id},
 };
 
-lazy_static! {
-    static ref BOT_LOCK: Mutex<()> = Mutex::new(());
-}
-
 const DEFAULT_STACK_SIZE: usize = 8 * 1024 * 1024;
+
+type HandlerFactory<E> = dyn Fn(Bot) -> Arc<dyn ErrorHandler<E> + Send + Sync> + Send + Sync;
 
 /// A mocked bot that sends requests to the fake server
 /// Please check the [`new`] function docs and [github examples](https://github.com/LasterAlex/teloxide_tests/tree/master/examples) for more information.
@@ -64,7 +58,7 @@ pub struct MockBot<Err, Key> {
 
     current_update_id: AtomicI32,
     state: Arc<Mutex<State>>,
-    _bot_lock: Option<MutexGuard<'static, ()>>,
+    error_handler_factory: Option<Arc<HandlerFactory<Err>>>,
 }
 
 impl<Err> MockBot<Err, DistributionKey>
@@ -72,10 +66,8 @@ where
     Err: Debug + Send + Sync + 'static,
 {
     /// Creates a new MockBot, using something that can be turned into Updates, and a handler tree.
-    /// You can't create a new bot while you have another bot in scope. Otherwise you will have a
-    /// lot of race conditions. If you still somehow manage to create two bots at the same time
-    /// (idk how),
-    /// please look into [this crate for serial testing](https://crates.io/crates/serial_test)
+    /// Each mock owns its server and state. If handlers share an external
+    /// database or files, manage that resource's isolation in your test.
     ///
     /// The `update` is just any Mock type, like `MockMessageText` or `MockCallbackQuery` or
     /// `vec![MockMessagePhoto]` if you want! All updates will be sent consecutively and asynchronously.
@@ -99,7 +91,7 @@ where
     ///
     /// fn handler_tree() -> UpdateHandler<Box<dyn std::error::Error + Send + Sync + 'static>> {
     ///     teloxide::dptree::entry().endpoint(|update: Update, bot: Bot| async move {
-    ///         bot.send_message(update.chat_id().unwrap(), "Hello!").await?;
+    ///         bot.send_message("Hello!").chat_id(update.chat_id().unwrap()).await?;
     ///         Ok(())
     ///     })
     /// }
@@ -133,9 +125,6 @@ where
         let current_update_id = AtomicI32::new(42);
         let state = Arc::new(Mutex::new(State::default()));
 
-        // If the lock is poisoned, we don't care, some other bot panicked and can't do anything
-        let lock = Some(BOT_LOCK.lock().unwrap_or_else(PoisonError::into_inner));
-
         Self {
             bot,
             me: MockMe::new().build(),
@@ -145,7 +134,7 @@ where
             stack_size: DEFAULT_STACK_SIZE,
             error_handler: LoggingErrorHandler::new(),
             distribution_f: default_distribution_function,
-            _bot_lock: lock,
+            error_handler_factory: None,
             current_update_id,
             state,
         }
@@ -183,7 +172,7 @@ where
             stack_size,
             error_handler,
             distribution_f: _,
-            _bot_lock,
+            error_handler_factory,
             current_update_id,
             state,
         } = MockBot::new(update, handler_tree);
@@ -197,7 +186,7 @@ where
             stack_size,
             error_handler,
             distribution_f: f,
-            _bot_lock,
+            error_handler_factory,
             current_update_id,
             state,
         }
@@ -225,6 +214,16 @@ where
     /// Sets the error_handler for Dispather
     pub fn error_handler(&mut self, handler: Arc<dyn ErrorHandler<Err> + Send + Sync>) {
         self.error_handler = handler;
+        self.error_handler_factory = None;
+    }
+
+    /// Builds an error handler for each dispatch using the loopback-configured bot.
+    /// This is useful for handlers that send responses when reporting errors.
+    pub fn error_handler_with_bot(
+        &mut self,
+        factory: impl Fn(Bot) -> Arc<dyn ErrorHandler<Err> + Send + Sync> + Send + Sync + 'static,
+    ) {
+        self.error_handler_factory = Some(Arc::new(factory));
     }
 
     /// Just inserts the updates into the state, returning them
@@ -258,7 +257,12 @@ where
         let deps = self.dependencies.clone();
         let stack_size = self.stack_size;
         let distribution_f = self.distribution_f.clone();
-        let error_handler = self.error_handler.clone();
+        let error_handler = self.error_handler_factory.as_ref().map_or_else(
+            || self.error_handler.clone(),
+            |factory| factory(bot.clone()),
+        );
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let _cancel_on_drop = cancel.clone().drop_guard();
 
         tokio::task::spawn_blocking(move || {
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -267,16 +271,17 @@ where
                 .build()
                 .unwrap();
             runtime.block_on(async {
-                Dispatcher::builder(bot.clone(), handler_tree.clone())
+                let mut dispatcher = Dispatcher::builder(bot, handler_tree)
                     .dependencies(deps)
                     .distribution_function(distribution_f)
                     .error_handler(error_handler)
-                    .build()
-                    .dispatch_with_listener(
-                        InsertingListener { updates },
-                        LoggingErrorHandler::new(),
-                    )
-                    .await;
+                    .build();
+                tokio::select! {
+                    _ = cancel.cancelled() => {},
+                    _ = dispatcher.dispatch_with_listener(
+                        InsertingListener { updates }, LoggingErrorHandler::new()
+                    ) => {},
+                }
             });
         })
         .await
@@ -288,8 +293,9 @@ where
     /// with `get_responses`. All the responses are unique to that dispatch, and will be erased for
     /// every new dispatch.
     ///
-    /// This method overrides env variables `TELOXIDE_TOKEN` and `TELOXIDE_API_URL`, so anyone can
-    /// call `Bot::from_env()` and get an actual bot that is connected to the fake server
+    /// The dispatcher injects the loopback-configured `Bot`. Pass it to code that
+    /// needs it instead of calling `Bot::from_env()`. This mock never changes
+    /// process environment variables.
     pub async fn dispatch(&mut self) {
         self.state.lock().unwrap().reset();
 
@@ -300,11 +306,8 @@ where
         let mut updates = self.updates.clone();
         self.insert_updates(&mut updates);
 
-        let api_url = reqwest::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap();
-        let bot = self.bot.clone().set_api_url(api_url.clone());
-
-        env::set_var("TELOXIDE_TOKEN", bot.token());
-        env::set_var("TELOXIDE_API_URL", api_url.to_string());
+        let api_url = url::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap();
+        let bot = self.bot.clone().set_api_url(api_url);
 
         self.run_updates(bot, updates).await;
 
@@ -317,45 +320,13 @@ where
         self.state.lock().unwrap().responses.clone()
     }
 
-    async fn get_potential_storages<S>(
+    fn get_potential_storages<S: Send + 'static>(
         &self,
     ) -> (
         Option<Arc<Arc<InMemStorage<S>>>>,
         Option<Arc<Arc<ErasedStorage<S>>>>,
-    )
-    where
-        S: Send + 'static + Clone,
-    {
-        let default_panic = panic::take_hook();
-        let in_mem_storage: Option<Arc<Arc<InMemStorage<S>>>>;
-        let erased_storage: Option<Arc<Arc<ErasedStorage<S>>>>;
-        // No trace storage cuz who uses it
-        let dependencies = Arc::new(self.dependencies.clone());
-        // Get dependencies into Arc cuz otherwise it complaints about &self being moved
-
-        panic::set_hook(Box::new(|_| {
-            // Do nothing to ignore the panic
-        }));
-        let print_gag = Gag::stderr().unwrap(); // Otherwise the panic will be printed
-        in_mem_storage = std::thread::spawn(move || {
-            // Try to convert one of dptrees fields into an InMemStorage
-            dependencies.get()
-        })
-        .join()
-        .ok();
-
-        let dependencies = Arc::new(self.dependencies.clone());
-        // Dependencies were moved to a prev. thread, so create a new one
-        erased_storage = std::thread::spawn(move || {
-            // The same for ErasedStorage
-            dependencies.get()
-        })
-        .join()
-        .ok();
-
-        panic::set_hook(default_panic); // Restore the default panic hook
-        drop(print_gag);
-        (in_mem_storage, erased_storage)
+    ) {
+        (self.dependencies.try_get(), self.dependencies.try_get())
     }
 
     /// Sets the state of the dialogue, if the storage exists in dependencies
@@ -393,7 +364,7 @@ where
     ///
     /// fn handler_tree() -> UpdateHandler<Box<dyn std::error::Error + Send + Sync + 'static>> {
     ///     dialogue::enter::<Update, InMemStorage<State>, State, _>().endpoint(|update: Update, bot: Bot, dialogue: MyDialogue| async move {
-    ///         let message = bot.send_message(update.chat_id().unwrap(), "Hello!").await?;
+    ///         let message = bot.send_message("Hello!").chat_id(update.chat_id().unwrap()).await?;
     ///         dialogue.update(State::NotStart).await?;
     ///         Ok(())
     ///     })
@@ -425,7 +396,7 @@ where
     where
         S: Send + 'static + Clone,
     {
-        let (in_mem_storage, erased_storage) = self.get_potential_storages().await;
+        let (in_mem_storage, erased_storage) = self.get_potential_storages();
         let first_update = self.updates.first().expect("No updates were detected!");
         let chat_id = match first_update.chat_id() {
             Some(chat_id) => chat_id,
@@ -478,43 +449,48 @@ where
         self.try_get_state().await.unwrap_or(S::default())
     }
 
-    /// Same as [`get_state`], but returns None if the state is None, instead of the default
-    ///
-    /// [`get_state`]: crate::MockBot::get_state
+    /// Same as [`get_state`](Self::get_state), but returns `None` if no
+    /// dialogue is stored. Panics on a setup or storage error.
     pub async fn try_get_state<S>(&self) -> Option<S>
     where
         S: Send + 'static + Clone,
     {
-        let (in_mem_storage, erased_storage) = self.get_potential_storages().await;
-        let first_update = self.updates.first().expect("No updates were detected!");
-        let chat_id = match first_update.chat_id() {
-            Some(chat_id) => chat_id,
-            None => match find_chat_id(serde_json::to_value(first_update).unwrap()) {
-                Some(id) => ChatId(id),
-                None => {
-                    panic!("No chat id was detected!");
-                }
-            },
-        };
+        self.read_state()
+            .await
+            .expect("Failed to read mock dialogue state")
+    }
+
+    /// Reads the dialogue state without treating read errors as absent rows.
+    /// The error is the original storage error when the read reaches storage.
+    pub async fn read_state<S>(&self) -> Result<Option<S>, Box<dyn std::error::Error + Send + Sync>>
+    where
+        S: Send + 'static + Clone,
+    {
+        let first = self.updates.first().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "No updates were detected")
+        })?;
+        let chat_id = first
+            .chat_id()
+            .or_else(|| {
+                serde_json::to_value(first)
+                    .ok()
+                    .and_then(find_chat_id)
+                    .map(ChatId)
+            })
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "Update has no chat id")
+            })?;
+        let (in_mem_storage, erased_storage) = self.get_potential_storages();
         if let Some(storage) = in_mem_storage {
-            // If memory storage exists
-            (*storage)
-                .clone()
-                .get_dialogue(chat_id)
-                .await
-                .ok()
-                .flatten()
+            Ok((*storage).clone().get_dialogue(chat_id).await?)
         } else if let Some(storage) = erased_storage {
-            // If erased storage exists
-            (*storage)
-                .clone()
-                .get_dialogue(chat_id)
-                .await
-                .ok()
-                .flatten()
+            (*storage).clone().get_dialogue(chat_id).await
         } else {
-            log::error!("No storage was detected! Did you add it to bot.dependencies(deps![get_bot_storage().await]); ? Did you specify the type ::<State> ?");
-            panic!("No storage was detected! Did you add it to bot.dependencies(deps![get_bot_storage().await]); ? Did you specify the type ::<State> ?");
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "No dialogue storage dependency",
+            )
+            .into())
         }
     }
 

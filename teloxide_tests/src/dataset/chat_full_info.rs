@@ -41,6 +41,7 @@ macro_rules! ChatFullInfo {
                 limited_gifts: false,
                 unique_gifts: false,
                 premium_subscription: false,
+                gifts_from_channels: false,
             };
 
             pub(crate) fn new_chat_full_info($($field:$type,)*) -> Self{
@@ -72,7 +73,13 @@ macro_rules! ChatFullInfo {
                     message_auto_delete_time: self.message_auto_delete_time,
                     has_hidden_members: self.has_hidden_members,
                     has_aggressive_anti_spam_enabled: self.has_aggressive_anti_spam_enabled,
-                    accent_color_id: self.accent_color_id,
+                    accent_color_id: self.accent_color_id.unwrap_or(0),
+                    guard_bot: None,
+                    community: None,
+                    ton_wallet_card: None,
+                    share_theme: None,
+                    unique_gift_colors: None,
+                    paid_message_star_count: None,
                     background_custom_emoji_id: self.background_custom_emoji_id,
                     profile_accent_color_id: self.profile_accent_color_id,
                     profile_background_custom_emoji_id: self.profile_background_custom_emoji_id,
@@ -215,6 +222,7 @@ impl MockChatFullInfoChannel {
             .build_chat_full_info_public(ChatFullInfoPublicKind::Channel(
                 ChatFullInfoPublicChannel {
                     username: self.username,
+                    active_usernames: None,
                     linked_chat_id: self.linked_chat_id,
                     can_send_paid_media: self.can_send_paid_media,
                 },
@@ -286,11 +294,13 @@ impl MockChatFullInfoSupergroup {
     ///
     pub fn build(self) -> ChatFullInfo {
         self.clone()
-            .build_chat_full_info_public(ChatFullInfoPublicKind::Supergroup(
+            .build_chat_full_info_public(ChatFullInfoPublicKind::Supergroup(Box::new(
                 ChatFullInfoPublicSupergroup {
                     username: self.username,
                     active_usernames: self.active_usernames,
                     is_forum: self.is_forum,
+                    is_direct_messages: false,
+                    parent_chat: None,
                     sticker_set_name: self.sticker_set_name,
                     can_set_sticker_set: self.can_set_sticker_set,
                     permissions: self.permissions,
@@ -302,7 +312,7 @@ impl MockChatFullInfoSupergroup {
                     custom_emoji_sticker_set_name: self.custom_emoji_sticker_set_name,
                     unrestrict_boost_count: self.unrestrict_boost_count,
                 },
-            ))
+            )))
     }
 }
 
@@ -378,6 +388,10 @@ impl MockChatFullInfoPrivate {
                 business_location: self.business_location,
                 business_opening_hours: self.business_opening_hours,
                 personal_chat: self.personal_chat,
+                active_usernames: None,
+                has_protected_content: false,
+                rating: None,
+                first_profile_audio: None,
             })))
     }
 }

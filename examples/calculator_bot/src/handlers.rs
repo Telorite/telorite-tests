@@ -10,7 +10,6 @@ use crate::{text, HandlerResult, MyDialogue, State};
 #[derive(BotCommands, Clone)]
 #[command(rename_rule = "lowercase")]
 pub enum StartCommand {
-    #[command()]
     Start,
 }
 
@@ -23,7 +22,8 @@ pub async fn start(bot: Bot, dialogue: MyDialogue, msg: Message) -> HandlerResul
         InlineKeyboardButton::callback("Add", "add"),
         InlineKeyboardButton::callback("Subtract", "subtract"),
     ]]);
-    bot.send_message(msg.chat.id, text::WHAT_DO_YOU_WANT)
+    bot.send_message(text::WHAT_DO_YOU_WANT)
+        .chat_id(msg.chat.id)
         .reply_markup(keyboard)
         .await?;
     dialogue.update(State::WhatDoYouWant).await?;
@@ -38,7 +38,8 @@ pub async fn what_is_the_first_number(
     let chat_id = call.clone().chat_id().unwrap();
     bot.edit_message_reply_markup(chat_id, call.regular_message().unwrap().id)
         .await?;
-    bot.send_message(chat_id, text::ENTER_THE_FIRST_NUMBER)
+    bot.send_message(text::ENTER_THE_FIRST_NUMBER)
+        .chat_id(chat_id)
         .await?;
     dialogue
         .update(State::GetFirstNumber {
@@ -58,7 +59,8 @@ pub async fn what_is_the_second_number(
         // Just extracting the text from the message
         Some(text) => text,
         None => {
-            bot.send_message(message.chat.id, text::PLEASE_SEND_TEXT)
+            bot.send_message(text::PLEASE_SEND_TEXT)
+                .chat_id(message.chat.id)
                 .await?;
             return Ok(());
         }
@@ -67,12 +69,14 @@ pub async fn what_is_the_second_number(
         // And then parsing it
         Ok(number) => number,
         Err(_) => {
-            bot.send_message(message.chat.id, text::PLEASE_ENTER_A_NUMBER)
+            bot.send_message(text::PLEASE_ENTER_A_NUMBER)
+                .chat_id(message.chat.id)
                 .await?;
             return Ok(());
         }
     };
-    bot.send_message(message.chat.id, text::ENTER_THE_SECOND_NUMBER)
+    bot.send_message(text::ENTER_THE_SECOND_NUMBER)
+        .chat_id(message.chat.id)
         .await?;
     dialogue
         .update(State::GetSecondNumber {
@@ -93,7 +97,8 @@ pub async fn get_result(
         // Who cares about DRY anyway
         Some(text) => text,
         None => {
-            bot.send_message(message.chat.id, text::PLEASE_SEND_TEXT)
+            bot.send_message(text::PLEASE_SEND_TEXT)
+                .chat_id(message.chat.id)
                 .await?;
             return Ok(());
         }
@@ -101,7 +106,8 @@ pub async fn get_result(
     let second_number = match message_text.parse::<i32>() {
         Ok(number) => number,
         Err(_) => {
-            bot.send_message(message.chat.id, text::PLEASE_ENTER_A_NUMBER)
+            bot.send_message(text::PLEASE_ENTER_A_NUMBER)
+                .chat_id(message.chat.id)
                 .await?;
             return Ok(());
         }
@@ -114,11 +120,9 @@ pub async fn get_result(
         _ => unreachable!(),
     };
 
-    bot.send_message(
-        message.chat.id,
-        text::YOUR_RESULT.to_owned() + result.to_string().as_str(),
-    )
-    .await?;
+    bot.send_message(text::YOUR_RESULT.to_owned() + result.to_string().as_str())
+        .chat_id(message.chat.id)
+        .await?;
     dialogue.update(State::default()).await?;
     Ok(())
 }

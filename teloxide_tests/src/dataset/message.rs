@@ -55,6 +55,12 @@ macro_rules! Message {
                     via_bot: self.via_bot,
                     kind: message_kind,
                     sender_business_bot: self.sender_business_bot,
+                    direct_messages_topic: None,
+                    sender_tag: None,
+                    suggested_post_info: None,
+                    is_paid_post: false,
+                    receiver_user: None,
+                    ephemeral_message_id: None,
                 }
             }
         }
@@ -194,7 +200,7 @@ Message! {
         pub description: String,
         pub start_parameter: String,
         pub currency: String,
-        pub total_amount: u32,
+        pub total_amount: u64,
     }
 }
 
@@ -203,7 +209,7 @@ impl MockMessageInvoice {
     pub const DESCRIPTION: &'static str = "Description of Invoice";
     pub const START_PARAMETER: &'static str = "Start parameter of Invoice";
     pub const CURRENCY: &'static str = "XTR";
-    pub const TOTAL_AMOUNT: u32 = 0;
+    pub const TOTAL_AMOUNT: u64 = 0;
 
     /// Creates a new easily changable message invoice builder
     ///

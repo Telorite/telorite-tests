@@ -1,7 +1,7 @@
 use std::{collections::HashMap, str::FromStr, sync::Mutex};
 
 use actix_multipart::Multipart;
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use mime::Mime;
 use rand::distr::{Alphanumeric, SampleString};
 use serde::Deserialize;
@@ -15,7 +15,7 @@ use crate::{
     dataset::{MockMessageVideo, MockVideo},
     proc_macros::SerializeRawFields,
     server::{
-        routes::{check_if_message_exists, Attachment, FileType, SerializeRawFields},
+        routes::{Attachment, FileType, SerializeRawFields},
         SentMessageVideo,
     },
     state::State,
@@ -31,6 +31,7 @@ pub async fn send_video(
     let body =
         SendMessageVideoBody::serialize_raw_fields(&fields, &attachments, FileType::Video).unwrap();
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
 
     let mut message = MockMessageVideo::new().chat(chat.clone());
     message.from = Some(me.user.clone());
@@ -41,14 +42,14 @@ pub async fn send_video(
     message.effect_id = body.message_effect_id.clone();
     message.business_connection_id = body.business_connection_id.clone();
 
-    if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
-        let reply_to_message = lock
-            .messages
-            .get_message(reply_parameters.message_id.0)
-            .unwrap();
-        message.reply_to_message = Some(Box::new(reply_to_message.clone()));
-    }
+    message.reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
 
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);
@@ -60,7 +61,7 @@ pub async fn send_video(
     message.video = MockVideo::new()
         .file_id(file_id)
         .file_unique_id(file_unique_id)
-        .file_size(body.file_data.bytes().len() as u32)
+        .file_size(body.file_data.len() as u64)
         .file_name(body.file_name.clone())
         .width(body.width.unwrap_or(100))
         .height(body.height.unwrap_or(100))
@@ -73,7 +74,7 @@ pub async fn send_video(
 
     lock.files.push(teloxide::types::File {
         meta: message.video().unwrap().file.clone(),
-        path: body.file_name.to_owned(),
+        path: Some(body.file_name.to_owned()),
     });
     lock.responses.sent_messages.push(message.clone());
     lock.responses.sent_messages_video.push(SentMessageVideo {
@@ -89,7 +90,7 @@ pub struct SendMessageVideoBody {
     pub chat_id: BodyChatId,
     pub message_thread_id: Option<i64>,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub duration: Option<Seconds>,
     pub width: Option<u32>,
     pub height: Option<u32>,

@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use serde::Deserialize;
 use serde_json::json;
 use teloxide::types::{
@@ -36,8 +36,11 @@ pub async fn copy_message(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
     let chat = body.chat_id.chat();
-    check_if_message_exists!(lock, body.message_id);
-    let mut message = lock.messages.get_message(body.message_id).unwrap();
+    check_if_message_exists!(lock, body.from_chat_id.chat().id, body.message_id);
+    let mut message = lock
+        .messages
+        .get_message(body.from_chat_id.chat().id, body.message_id)
+        .unwrap();
     message.chat = chat;
     message.from = Some(me.user.clone());
 

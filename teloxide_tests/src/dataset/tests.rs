@@ -317,7 +317,7 @@ fn test_message_common_poll() {
     );
     assert_eq!(
         message_object.poll().unwrap().poll_type,
-        MockMessagePoll::POLL_TYPE
+        MockMessagePoll::POLL_TYPE.into()
     );
 }
 
@@ -413,7 +413,7 @@ fn test_update_poll() {
 
     if let UpdateKind::Poll(poll) = update_object.kind {
         assert_eq!(poll.question, MockMessagePoll::QUESTION);
-        assert_eq!(poll.poll_type, MockMessagePoll::POLL_TYPE);
+        assert_eq!(poll.poll_type, MockMessagePoll::POLL_TYPE.into());
         assert_eq!(poll.id, "123".into());
     } else {
         unreachable!()

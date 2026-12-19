@@ -31,18 +31,18 @@ pub async fn edit_message_reply_markup(
         body.message_id,
         body.inline_message_id.clone(),
     ) {
-        (Some(_), Some(message_id), None) => {
+        (Some(chat_id), Some(message_id), None) => {
             let mut lock = state.lock().unwrap();
-            check_if_message_exists!(lock, message_id);
+            check_if_message_exists!(lock, chat_id.chat().id, message_id);
 
             let message = match body.reply_markup.clone() {
                 Some(reply_markup) => lock
                     .messages
-                    .edit_message_field(message_id, "reply_markup", reply_markup)
+                    .edit_message_field(chat_id.chat().id, message_id, "reply_markup", reply_markup)
                     .unwrap(),
                 None => lock
                     .messages
-                    .edit_message_field(message_id, "reply_markup", None::<()>)
+                    .edit_message_field(chat_id.chat().id, message_id, "reply_markup", None::<()>)
                     .unwrap(),
             };
 

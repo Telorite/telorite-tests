@@ -182,6 +182,7 @@ impl MockSupergroupChat {
             .build_chat_public(PublicChatKind::Supergroup(PublicChatSupergroup {
                 username: self.username,
                 is_forum: self.is_forum,
+                is_direct_messages: false,
             }))
     }
 }

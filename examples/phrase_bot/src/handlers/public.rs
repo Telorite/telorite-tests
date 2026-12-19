@@ -36,11 +36,11 @@ pub async fn bot_phrase(bot: Bot, msg: Message) -> HandlerResult {
                 let reply_link = text::make_link(reply_nickname, reply_from_id as u64);
 
                 bot.send_message(
-                    msg.chat.id,
                     raw_text
                         .replace("(me)", &me_link)
                         .replace("(reply)", &reply_link),
                 )
+                .chat_id(msg.chat.id)
                 .parse_mode(ParseMode::Html)
                 .await?;
             }

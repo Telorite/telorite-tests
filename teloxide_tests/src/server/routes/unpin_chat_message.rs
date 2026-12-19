@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use serde::Deserialize;
 use teloxide::types::BusinessConnectionId;
 
@@ -20,7 +20,7 @@ pub async fn unpin_chat_message(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
     if let Some(message_id) = body.message_id {
-        check_if_message_exists!(lock, message_id);
+        check_if_message_exists!(lock, body.chat_id.chat().id, message_id);
     }
     lock.responses
         .unpinned_chat_messages

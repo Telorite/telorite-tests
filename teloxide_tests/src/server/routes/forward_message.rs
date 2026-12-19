@@ -27,8 +27,11 @@ pub async fn forward_message(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
 
-    check_if_message_exists!(lock, body.message_id);
-    let mut message = lock.messages.get_message(body.message_id).unwrap();
+    check_if_message_exists!(lock, body.from_chat_id.chat().id, body.message_id);
+    let mut message = lock
+        .messages
+        .get_message(body.from_chat_id.chat().id, body.message_id)
+        .unwrap();
 
     if message.has_protected_content() {
         return ErrorBadRequest("Message has protected content").into();

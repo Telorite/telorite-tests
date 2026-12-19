@@ -32,17 +32,23 @@ pub async fn edit_message_caption(
         body.message_id,
         body.inline_message_id.clone(),
     ) {
-        (Some(_), Some(message_id), None) => {
+        (Some(chat_id), Some(message_id), None) => {
             let mut lock = state.lock().unwrap();
-            check_if_message_exists!(lock, message_id);
-            lock.messages
-                .edit_message_field(message_id, "caption", body.caption.clone());
+            check_if_message_exists!(lock, chat_id.chat().id, message_id);
             lock.messages.edit_message_field(
+                chat_id.chat().id,
+                message_id,
+                "caption",
+                body.caption.clone(),
+            );
+            lock.messages.edit_message_field(
+                chat_id.chat().id,
                 message_id,
                 "caption_entities",
                 body.caption_entities.clone().unwrap_or_default(),
             );
             lock.messages.edit_message_field(
+                chat_id.chat().id,
                 message_id,
                 "show_caption_above_media",
                 body.show_caption_above_media.unwrap_or(false),
@@ -50,7 +56,7 @@ pub async fn edit_message_caption(
 
             let message = lock
                 .messages
-                .edit_message_reply_markup(message_id, body.reply_markup.clone())
+                .edit_message_reply_markup(chat_id.chat().id, message_id, body.reply_markup.clone())
                 .unwrap();
 
             lock.responses

@@ -19,6 +19,8 @@ jobs:
     needs:
       - build
       - check-examples
+      - check-formatting
+      - check-clippy
 
     steps:
       - name: Check whether the needed jobs succeeded or failed
@@ -41,13 +43,16 @@ jobs:
       - name: Cache Dependencies
         uses: Swatinem/rust-cache@v2
 
-      - run: rustup update ${{ matrix.toolchain }} && rustup default ${{ matrix.toolchain }}
+      - name: Install and identify the selected Rust toolchain
+        run: |
+          rustup toolchain install ${{ matrix.rust }} --profile minimal
+          rustc +${{ matrix.rust }} -Vv
 
       - name: Build
-        run: cargo build --verbose
+        run: cargo +${{ matrix.rust }} build --locked --verbose
 
       - name: Run tests
-        run: cargo test --verbose
+        run: cargo +${{ matrix.rust }} test --locked --verbose
 
   check-examples:
     runs-on: ubuntu-latest

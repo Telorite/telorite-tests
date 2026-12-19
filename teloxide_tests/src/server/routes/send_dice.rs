@@ -1,15 +1,11 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use serde::Deserialize;
 use teloxide::types::{BusinessConnectionId, DiceEmoji, ReplyMarkup, ReplyParameters};
 
 use super::{make_telegram_result, BodyChatId};
-use crate::{
-    server::{routes::check_if_message_exists, SentMessageDice},
-    state::State,
-    MockMessageDice,
-};
+use crate::{server::SentMessageDice, state::State, MockMessageDice};
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct SendMessageDiceBody {
@@ -30,13 +26,16 @@ pub async fn send_dice(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessageDice::new().chat(chat);
     message.emoji = body.emoji.clone().unwrap_or(MockMessageDice::EMOJI);
     // Random from 1 to 5 because it fits all the emoji
     message.value = (1 + rand::random::<u8>() % 5) as u8;
-    if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
+    if let Err(response) =
+        super::resolve_mock_reply(&lock.messages, target_id, body.reply_parameters.as_ref())
+    {
+        return response;
     }
 
     let last_id = lock.messages.max_message_id();

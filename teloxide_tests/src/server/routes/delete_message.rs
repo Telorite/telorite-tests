@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use serde::Deserialize;
 
 use super::{check_if_message_exists, BodyChatId};
@@ -20,8 +20,11 @@ pub async fn delete_message(
     body: web::Json<DeleteMessageBody>,
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
-    check_if_message_exists!(lock, body.message_id);
-    let deleted_message = lock.messages.delete_message(body.message_id).unwrap();
+    check_if_message_exists!(lock, body.chat_id.chat().id, body.message_id);
+    let deleted_message = lock
+        .messages
+        .delete_message(body.chat_id.chat().id, body.message_id)
+        .unwrap();
     lock.responses.deleted_messages.push(DeletedMessage {
         message: deleted_message.clone(),
         bot_request: body.into_inner(),

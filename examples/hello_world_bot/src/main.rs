@@ -6,7 +6,9 @@ use teloxide::{
 type HandlerResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
 async fn hello_world(bot: Bot, message: Message) -> HandlerResult {
-    bot.send_message(message.chat.id, "Hello World!").await?;
+    bot.send_message("Hello World!")
+        .chat_id(message.chat.id)
+        .await?;
     Ok(())
 }
 

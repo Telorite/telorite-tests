@@ -1,7 +1,6 @@
 use std::{
     fmt::Display,
     sync::{Arc, RwLock},
-    thread,
 };
 
 use chrono::Utc;
@@ -22,7 +21,7 @@ use teloxide::{
     sugar::request::RequestReplyExt,
     types::{
         BotCommand, ChatAction, ChatPermissions, DiceEmoji, InlineKeyboardButton,
-        InlineKeyboardMarkup, InputFile, InputMedia, InputMediaAudio, InputMediaDocument,
+        InlineKeyboardMarkup, InputFile, InputMediaAudio, InputMediaDocument, InputMediaGroupItem,
         InputMediaPhoto, InputMediaVideo, LabeledPrice, LinkPreviewOptions, Message, MessageEntity,
         MessageId, PollOption, PollType, ReactionType, ReplyParameters, Update,
     },
@@ -51,7 +50,9 @@ async fn handler_with_state(
     dialogue: MyDialogue,
     msg: Message,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
-    bot.send_message(msg.chat.id, msg.text().unwrap()).await?;
+    bot.send_message(msg.text().unwrap())
+        .chat_id(msg.chat.id)
+        .await?;
     if msg.text().unwrap() == "exit" {
         dialogue.exit().await?;
         return Ok(());
@@ -66,7 +67,7 @@ async fn handler_with_not_start_state(
     dialogue: MyDialogue,
     msg: Message,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
-    bot.send_message(msg.chat.id, "Not start!").await?;
+    bot.send_message("Not start!").chat_id(msg.chat.id).await?;
 
     dialogue.update(State::Start).await?;
     Ok(())
@@ -154,7 +155,9 @@ async fn handler_with_erased_state(
     dialogue: ErasedDialogue,
     msg: Message,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
-    bot.send_message(msg.chat.id, msg.text().unwrap()).await?;
+    bot.send_message(msg.text().unwrap())
+        .chat_id(msg.chat.id)
+        .await?;
     dialogue.update(State::NotStart).await?;
     Ok(())
 }
@@ -180,67 +183,36 @@ async fn test_erased_state() {
 #[derive(BotCommands, Clone)]
 #[command(rename_rule = "lowercase")]
 pub enum AllCommands {
-    #[command()]
     Echo,
-    #[command()]
     Edit,
-    #[command()]
     EditUnchanged,
-    #[command()]
     Delete,
-    #[command()]
     DeleteBatch,
-    #[command()]
     EditReplyMarkup,
-    #[command()]
     Photo,
-    #[command()]
     Video,
-    #[command()]
     Audio,
-    #[command()]
     Voice,
-    #[command()]
     VideoNote,
-    #[command()]
     Document,
-    #[command()]
     Animation,
-    #[command()]
     Location,
-    #[command()]
     Venue,
-    #[command()]
     Contact,
-    #[command()]
     Dice,
-    #[command()]
     Poll,
-    #[command()]
     Sticker,
-    #[command()]
     MediaGroup,
-    #[command()]
     Invoice,
-    #[command()]
     EditCaption,
-    #[command()]
     PinMessage,
-    #[command()]
     ForwardMessage,
-    #[command()]
     CopyMessage,
-    #[command()]
     Ban,
-    #[command()]
     Restrict,
-    #[command()]
     ChatAction,
-    #[command()]
     SetMessageReaction,
-    #[command()]
     SetMyCommands,
-    #[command()]
     Panic,
 }
 
@@ -249,7 +221,10 @@ async fn handler(
     msg: Message,
     cmd: AllCommands,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
-    let sent_message = bot.send_message(msg.chat.id, msg.text().unwrap()).await?;
+    let sent_message = bot
+        .send_message(msg.text().unwrap())
+        .chat_id(msg.chat.id)
+        .await?;
     assert_eq!(msg.text().unwrap(), sent_message.text().unwrap()); // The message actually made it through!
     let reply_options = ReplyParameters::new(msg.id);
     let link_preview_options = LinkPreviewOptions {
@@ -287,7 +262,8 @@ async fn handler(
         }
         AllCommands::Photo => {
             let photo = InputFile::memory("somedata".to_string()).file_name("test.jpg");
-            bot.send_photo(msg.chat.id, photo)
+            bot.send_photo(photo)
+                .chat_id(msg.chat.id)
                 .caption("test")
                 .caption_entities(vec![MessageEntity::bold(0, 3)])
                 .reply_parameters(reply_options)
@@ -295,7 +271,8 @@ async fn handler(
         }
         AllCommands::Video => {
             let video = InputFile::memory("somedata".to_string()).file_name("test.mp4");
-            bot.send_video(msg.chat.id, video)
+            bot.send_video(video)
+                .chat_id(msg.chat.id)
                 .caption("test")
                 .caption_entities(vec![MessageEntity::bold(0, 3)])
                 .has_spoiler(true)
@@ -304,7 +281,8 @@ async fn handler(
         }
         AllCommands::Audio => {
             let audio = InputFile::memory("somedata".to_string()).file_name("test.mp3");
-            bot.send_audio(msg.chat.id, audio)
+            bot.send_audio(audio)
+                .chat_id(msg.chat.id)
                 .caption("test")
                 .caption_entities(vec![MessageEntity::bold(0, 3)])
                 .reply_parameters(reply_options)
@@ -312,7 +290,8 @@ async fn handler(
         }
         AllCommands::Voice => {
             let voice = InputFile::memory("somedata".to_string()).file_name("test.mp3");
-            bot.send_voice(msg.chat.id, voice)
+            bot.send_voice(voice)
+                .chat_id(msg.chat.id)
                 .caption("test")
                 .caption_entities(vec![MessageEntity::bold(0, 3)])
                 .reply_parameters(reply_options)
@@ -320,13 +299,14 @@ async fn handler(
         }
         AllCommands::VideoNote => {
             let video_note = InputFile::memory("somedata".to_string()).file_name("test.mp4");
-            bot.send_video_note(msg.chat.id, video_note)
+            bot.send_video_note(video_note)
+                .chat_id(msg.chat.id)
                 .reply_parameters(reply_options)
                 .await?;
         }
         AllCommands::EditCaption => {
             let photo = InputFile::file_id("fileid".into());
-            let photo_message = bot.send_photo(msg.chat.id, photo).await?;
+            let photo_message = bot.send_photo(photo).chat_id(msg.chat.id).await?;
             bot.edit_message_caption(msg.chat.id, photo_message.id)
                 .caption("edited")
                 .await?;
@@ -334,7 +314,8 @@ async fn handler(
         AllCommands::Document => {
             let document = InputFile::memory("somedata".to_string()).file_name("test.txt");
             let document_message = bot
-                .send_document(msg.chat.id, document)
+                .send_document(document)
+                .chat_id(msg.chat.id)
                 .caption("test")
                 .caption_entities(vec![MessageEntity::bold(0, 3)])
                 .reply_parameters(reply_options)
@@ -348,27 +329,31 @@ async fn handler(
             );
             let mut dest = tokio::fs::File::create("test.txt").await?;
 
-            bot.download_file(&gotten_document.path, &mut dest).await?;
+            bot.download_file(gotten_document.download_path()?, &mut dest)
+                .await?;
             assert!(tokio::fs::read_to_string("test.txt").await.is_ok());
             tokio::fs::remove_file("test.txt").await?;
         }
         AllCommands::Animation => {
             let animation = InputFile::memory("somedata".to_string()).file_name("animation.mp4");
-            bot.send_animation(msg.chat.id, animation).await?;
+            bot.send_animation(animation).chat_id(msg.chat.id).await?;
         }
         AllCommands::Location => {
-            bot.send_location(msg.chat.id, 1.0, 1.0)
+            bot.send_location(1.0, 1.0)
+                .chat_id(msg.chat.id)
                 .live_period(60.into())
                 .reply_parameters(reply_options)
                 .await?;
         }
         AllCommands::Venue => {
-            bot.send_venue(msg.chat.id, 1.0, 1.0, "test", "test")
+            bot.send_venue(1.0, 1.0, "test", "test")
+                .chat_id(msg.chat.id)
                 .reply_parameters(reply_options)
                 .await?;
         }
         AllCommands::Contact => {
-            bot.send_contact(msg.chat.id, "123456789", "test")
+            bot.send_contact("123456789", "test")
+                .chat_id(msg.chat.id)
                 .reply_parameters(reply_options)
                 .await?;
         }
@@ -384,12 +369,13 @@ async fn handler(
             .type_(PollType::Quiz)
             .reply_parameters(reply_options)
             .explanation("because test")
-            .correct_option_id(0)
+            .correct_option_ids([0])
             .await?;
         }
         AllCommands::Sticker => {
             let sticker = InputFile::memory("somedata".to_string()).file_name("test.webp");
-            bot.send_sticker(msg.chat.id, sticker)
+            bot.send_sticker(sticker)
+                .chat_id(msg.chat.id)
                 .reply_parameters(reply_options)
                 .await?;
         }
@@ -397,8 +383,8 @@ async fn handler(
             let audio1 = InputFile::memory("somedata".to_string()).file_name("audio1.mp3");
             let audio2 = InputFile::memory("somedata2".to_string()).file_name("audio2.mp3");
             let media_group = vec![
-                InputMedia::Audio(InputMediaAudio::new(audio1.clone()).caption("test")),
-                InputMedia::Audio(InputMediaAudio::new(audio2.clone())),
+                InputMediaGroupItem::Audio(InputMediaAudio::new(audio1.clone()).caption("test")),
+                InputMediaGroupItem::Audio(InputMediaAudio::new(audio2.clone())),
             ];
             bot.send_media_group(msg.chat.id, media_group)
                 .reply_parameters(reply_options.clone())
@@ -407,8 +393,10 @@ async fn handler(
             let document1 = InputFile::memory("somedata".to_string()).file_name("document1.txt");
             let document2 = InputFile::memory("somedata2".to_string()).file_name("document2.txt");
             let media_group = vec![
-                InputMedia::Document(InputMediaDocument::new(document1.clone()).caption("test")),
-                InputMedia::Document(InputMediaDocument::new(document2.clone())),
+                InputMediaGroupItem::Document(
+                    InputMediaDocument::new(document1.clone()).caption("test"),
+                ),
+                InputMediaGroupItem::Document(InputMediaDocument::new(document2.clone())),
             ];
             bot.send_media_group(msg.chat.id, media_group)
                 .reply_parameters(reply_options.clone())
@@ -417,8 +405,8 @@ async fn handler(
             let photo1 = InputFile::memory("somedata".to_string());
             let photo2 = InputFile::memory("somedata2".to_string());
             let media_group = vec![
-                InputMedia::Photo(InputMediaPhoto::new(photo1.clone()).caption("test")),
-                InputMedia::Photo(InputMediaPhoto::new(photo2.clone())),
+                InputMediaGroupItem::Photo(InputMediaPhoto::new(photo1.clone()).caption("test")),
+                InputMediaGroupItem::Photo(InputMediaPhoto::new(photo2.clone())),
             ];
             bot.send_media_group(msg.chat.id, media_group)
                 .reply_parameters(reply_options.clone())
@@ -427,8 +415,8 @@ async fn handler(
             let video1 = InputFile::memory("somedata".to_string()).file_name("video1.mp4");
             let video2 = InputFile::memory("somedata2".to_string()).file_name("video2.mp4");
             let media_group = vec![
-                InputMedia::Video(InputMediaVideo::new(video1.clone()).caption("test")),
-                InputMedia::Video(InputMediaVideo::new(video2.clone())),
+                InputMediaGroupItem::Video(InputMediaVideo::new(video1.clone()).caption("test")),
+                InputMediaGroupItem::Video(InputMediaVideo::new(video2.clone())),
             ];
             bot.send_media_group(msg.chat.id, media_group)
                 .reply_parameters(reply_options)
@@ -445,7 +433,7 @@ async fn handler(
         }
         AllCommands::CopyMessage => {
             let document = InputFile::memory("somedata".to_string()).file_name("test.txt");
-            let document_message = bot.send_document(msg.chat.id, document).await?;
+            let document_message = bot.send_document(document).chat_id(msg.chat.id).await?;
             bot.copy_message(msg.chat.id, msg.chat.id, document_message.id)
                 .caption("test")
                 .reply_markup(InlineKeyboardMarkup::new(vec![vec![
@@ -482,12 +470,14 @@ async fn handler(
             bot.set_my_commands(vec![BotCommand {
                 command: String::from("test"),
                 description: String::from("test"),
+                is_ephemeral: None,
             }])
             .await?;
         }
         AllCommands::Panic => {
             // This message id does not exist
-            bot.send_message(msg.chat.id, "test")
+            bot.send_message("test")
+                .chat_id(msg.chat.id)
                 .reply_to(MessageId(344382918))
                 .await?;
         }
@@ -560,12 +550,14 @@ async fn test_panic() {
 }
 
 pub struct MyErrorHandler {
+    bot: Option<Bot>,
     errors: Arc<RwLock<Vec<String>>>,
 }
 
 impl MyErrorHandler {
     pub fn new() -> Self {
         Self {
+            bot: None,
             errors: Arc::new(RwLock::new(vec![])),
         }
     }
@@ -580,30 +572,29 @@ where
     E: std::fmt::Debug + Display + 'static + Sync + Send,
 {
     fn handle_error(self: Arc<Self>, error: E) -> BoxFuture<'static, ()> {
-        thread::spawn(|| {
-            respond_to_error();
-        })
-        .join()
-        .unwrap();
-
         self.errors.write().unwrap().push(format!("{error:?}"));
-        Box::pin(async {})
+        Box::pin(async move {
+            if let Some(bot) = &self.bot {
+                bot.send_message("Error detected!")
+                    .chat_id(ChatId(MockUser::ID as i64))
+                    .await
+                    .unwrap();
+            }
+        })
     }
-}
-
-#[tokio::main]
-async fn respond_to_error() {
-    let bot = Bot::from_env();
-    bot.send_message(ChatId(MockUser::ID as i64), "Error detected!")
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
 async fn test_error_handler() {
     let mut bot = MockBot::new(MockMessageText::new().text("/panic"), get_schema());
     let error_handler = Arc::new(MyErrorHandler::new());
-    bot.error_handler(error_handler.clone());
+    let errors = error_handler.errors.clone();
+    bot.error_handler_with_bot(move |bot| {
+        Arc::new(MyErrorHandler {
+            bot: Some(bot),
+            errors: errors.clone(),
+        })
+    });
 
     bot.dispatch_and_check_last_text("Error detected!").await;
 
@@ -640,7 +631,7 @@ async fn test_send_photo() {
     );
     assert_eq!(last_sent_message.caption_entities().unwrap().len(), 1);
     assert_eq!(last_sent_photo.bot_request.file_name, "test.jpg");
-    assert_eq!(last_sent_photo.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_photo.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -658,7 +649,7 @@ async fn test_send_video() {
     );
     assert_eq!(last_sent_message.caption_entities().unwrap().len(), 1);
     assert_eq!(last_sent_video.bot_request.file_name, "test.mp4");
-    assert_eq!(last_sent_video.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_video.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -676,7 +667,7 @@ async fn test_send_audio() {
     );
     assert_eq!(last_sent_message.caption_entities().unwrap().len(), 1);
     assert_eq!(last_sent_audio.bot_request.file_name, "test.mp3");
-    assert_eq!(last_sent_audio.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_audio.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -694,7 +685,7 @@ async fn test_send_voice() {
     );
     assert_eq!(last_sent_message.caption_entities().unwrap().len(), 1);
     assert_eq!(last_sent_voice.bot_request.file_name, "test.mp3");
-    assert_eq!(last_sent_voice.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_voice.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -710,7 +701,7 @@ async fn test_send_video_note() {
         Some("/videonote")
     );
     assert_eq!(last_sent_video_note.bot_request.file_name, "test.mp4");
-    assert_eq!(last_sent_video_note.bot_request.file_data, "somedata");
+    assert_eq!(last_sent_video_note.bot_request.file_data, b"somedata");
 }
 
 #[tokio::test]
@@ -944,12 +935,22 @@ async fn test_send_poll() {
             PollOption {
                 text: "test".to_string(),
                 text_entities: None,
-                voter_count: 0
+                voter_count: 0,
+                persistent_id: "option-0".to_owned(),
+                media: None,
+                added_by_user: None,
+                added_by_chat: None,
+                addition_date: None,
             },
             PollOption {
                 text: "not test".to_string(),
                 text_entities: None,
-                voter_count: 0
+                voter_count: 0,
+                persistent_id: "option-1".to_owned(),
+                media: None,
+                added_by_user: None,
+                added_by_chat: None,
+                addition_date: None,
             }
         ],
     );
@@ -957,8 +958,18 @@ async fn test_send_poll() {
         last_sent_message.poll().unwrap().explanation,
         Some("because test".to_string())
     );
-    assert_eq!(last_sent_message.poll().unwrap().poll_type, PollType::Quiz);
-    assert_eq!(last_sent_message.poll().unwrap().correct_option_id, Some(0));
+    assert_eq!(
+        last_sent_message.poll().unwrap().poll_type,
+        teloxide::types::ReportedPollType::Quiz
+    );
+    assert_eq!(
+        last_sent_message
+            .poll()
+            .unwrap()
+            .correct_option_ids
+            .as_deref(),
+        Some(&[0][..])
+    );
 }
 
 #[tokio::test]
@@ -1218,7 +1229,8 @@ async fn test_set_my_commands() {
         set_commands.commands.first(),
         Some(&BotCommand {
             command: String::from("test"),
-            description: String::from("test")
+            description: String::from("test"),
+            is_ephemeral: None,
         })
     );
 }
@@ -1262,4 +1274,175 @@ async fn test_edited_message() {
     assert_eq!(responses.forwarded_messages.len(), 1);
     let forwarded_message = &responses.forwarded_messages[0].message;
     assert_eq!(forwarded_message.text(), Some("/forwardmessage second"));
+}
+
+mod upstream_audit {
+    use std::{io, panic::AssertUnwindSafe};
+
+    use futures_util::FutureExt;
+
+    use super::*;
+
+    type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+    #[derive(Debug, Default, PartialEq, Clone)]
+    enum DialogueState {
+        #[default]
+        Start,
+        Present,
+    }
+
+    struct FailingReadStorage;
+
+    impl Storage<DialogueState> for FailingReadStorage {
+        type Error = io::Error;
+
+        fn remove_dialogue(
+            self: Arc<Self>,
+            _: ChatId,
+        ) -> BoxFuture<'static, Result<(), io::Error>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn update_dialogue(
+            self: Arc<Self>,
+            _: ChatId,
+            _: DialogueState,
+        ) -> BoxFuture<'static, Result<(), io::Error>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn get_dialogue(
+            self: Arc<Self>,
+            _: ChatId,
+        ) -> BoxFuture<'static, Result<Option<DialogueState>, io::Error>> {
+            Box::pin(async { Err(io::Error::other("synthetic read failure")) })
+        }
+    }
+
+    fn noop() -> UpdateHandler<BoxError> {
+        dptree::entry().endpoint(|| async { Ok(()) })
+    }
+
+    #[tokio::test]
+    async fn storage_absent_and_failed_read_must_not_look_identical() {
+        let mut mock = MockBot::new(MockMessageText::new(), noop());
+        mock.dependencies(deps![InMemStorage::<DialogueState>::new()]);
+        assert_eq!(mock.try_get_state::<DialogueState>().await, None);
+        mock.set_state(DialogueState::Present).await;
+        assert_eq!(mock.try_get_state().await, Some(DialogueState::Present));
+
+        mock.dependencies(deps![Arc::new(FailingReadStorage).erase()]);
+        let error = mock.read_state::<DialogueState>().await.unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<io::Error>().unwrap().kind(),
+            io::ErrorKind::Other
+        );
+        let res = AssertUnwindSafe(mock.assert_state(DialogueState::Start))
+            .catch_unwind()
+            .await;
+        assert!(
+            res.is_err(),
+            "default-state assertion silently masked a failed read"
+        );
+    }
+
+    #[tokio::test]
+    async fn duplicate_local_ids_in_distinct_fixture_chats_stay_distinct() {
+        use crate::{server::ServerManager, state::State as MockState};
+        let state = Arc::new(std::sync::Mutex::new(MockState::default()));
+        for (chat, text) in [(7, "first chat"), (8, "second chat")] {
+            let mut msg = MockMessageText::new()
+                .id(99)
+                .text(text)
+                .chat(MockPrivateChat::new().id(chat).build())
+                .build();
+            state.lock().unwrap().add_message(&mut msg);
+        }
+        let server = ServerManager::start(MockMe::new().build(), state.clone())
+            .await
+            .unwrap();
+        let bot = Bot::new("mock-fixture:token")
+            .set_api_url(url::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap());
+        let edited = bot
+            .edit_message_text(ChatId(8), MessageId(99), "edited second")
+            .await;
+        server.stop().await.unwrap();
+        let messages = &state.lock().unwrap().messages.messages;
+        assert_eq!(
+            edited.unwrap().chat.id,
+            ChatId(8),
+            "edit must not target first chat"
+        );
+        assert_eq!(messages.len(), 2);
+        assert!(messages
+            .iter()
+            .any(|m| m.chat.id == ChatId(7) && m.text() == Some("first chat")));
+    }
+
+    #[tokio::test]
+    async fn poll_wire_preserves_absence_timestamp_and_anonymity() {
+        let closes = chrono::DateTime::from_timestamp(Utc::now().timestamp() + 60, 0).unwrap();
+        let handler = Update::filter_message().endpoint(move |bot: Bot, msg: Message| async move {
+            use teloxide::types::InputPollOption;
+            let options = || [InputPollOption::new("one"), InputPollOption::new("two")];
+            bot.send_poll(msg.chat.id, "default", options()).await?;
+            bot.send_poll(msg.chat.id, "explicit", options())
+                .is_anonymous(false)
+                .close_date(closes)
+                .await?;
+            Result::<(), BoxError>::Ok(())
+        });
+        let mut mock = MockBot::new(MockMessageText::new(), handler);
+        mock.dispatch().await;
+        let responses = mock.get_responses();
+        let [first, second] = responses.sent_messages.as_slice() else {
+            panic!("expected two delivered poll responses");
+        };
+        let first = first.poll().unwrap();
+        assert!(first.is_anonymous);
+        assert!(first.close_date.is_none());
+        let second = second.poll().unwrap();
+        assert!(!second.is_anonymous);
+        assert_eq!(second.close_date, Some(closes));
+    }
+
+    #[tokio::test]
+    async fn dispatch_restores_only_test_process_env() {
+        std::env::set_var("TELOXIDE_TOKEN", "synthetic-prior-value");
+        std::env::remove_var("TELOXIDE_API_URL");
+        let mut mock = MockBot::new(MockMessageText::new(), noop());
+        mock.dispatch().await;
+        let token = std::env::var("TELOXIDE_TOKEN").unwrap();
+        let api = std::env::var_os("TELOXIDE_API_URL");
+        std::env::remove_var("TELOXIDE_TOKEN");
+        std::env::remove_var("TELOXIDE_API_URL");
+        assert_eq!(token, "synthetic-prior-value");
+        assert_eq!(api, None);
+    }
+    #[tokio::test]
+    async fn preserves_ordinary_document_bytes_and_length() {
+        let bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        let handler = Update::filter_message().endpoint({
+            let bytes = bytes.clone();
+            move |bot: Bot, msg: Message| {
+                let bytes = bytes.clone();
+                async move {
+                    bot.send_document(InputFile::memory(bytes).file_name("sample.png"))
+                        .chat_id(msg.chat.id)
+                        .await?;
+                    Result::<(), BoxError>::Ok(())
+                }
+            }
+        });
+        let mut mock = MockBot::new(MockMessageText::new().text("send document"), handler);
+        mock.dispatch().await;
+        let result = mock.get_responses();
+        let sent = result.sent_messages_document.last().unwrap();
+        assert_eq!(
+            sent.message.document().unwrap().file.size,
+            Some(bytes.len() as u64)
+        );
+        assert_eq!(sent.bot_request.file_data, bytes);
+    }
 }

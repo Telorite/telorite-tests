@@ -14,16 +14,19 @@ pub async fn start(
     let StartCommand::Start(arg) = command;
     if arg.is_empty() {
         // This means that it is just a regular link like https://t.me/some_bot
-        bot.send_message(chat_id, add_deep_link(text::START, me, chat_id))
+        bot.send_message(add_deep_link(text::START, me, chat_id))
+            .chat_id(chat_id)
             .await?;
         dialogue.update(State::default()).await?;
     } else {
         // And this means that the link is like this: https://t.me/some_bot?start=123456789
         if let Ok(id) = arg.parse::<i64>() {
-            bot.send_message(chat_id, text::SEND_YOUR_MESSAGE).await?;
+            bot.send_message(text::SEND_YOUR_MESSAGE)
+                .chat_id(chat_id)
+                .await?;
             dialogue.update(State::WriteToSomeone { id }).await?;
         } else {
-            bot.send_message(chat_id, text::WRONG_LINK).await?;
+            bot.send_message(text::WRONG_LINK).chat_id(chat_id).await?;
             dialogue.update(State::default()).await?;
         }
     }
@@ -46,28 +49,27 @@ pub async fn send_message(
     if let Some(text) = msg.text() {
         // Trying to send a message to the user
         let sent_result = bot
-            .send_message(
-                ChatId(id),
-                text::YOU_HAVE_A_NEW_MESSAGE.replace("{message}", text),
-            )
+            .send_message(text::YOU_HAVE_A_NEW_MESSAGE.replace("{message}", text))
+            .chat_id(ChatId(id))
             .parse_mode(teloxide::types::ParseMode::Html)
             .await;
 
         // And if no error is returned, success!
         if sent_result.is_ok() {
-            bot.send_message(
-                msg.chat.id,
-                add_deep_link(text::MESSAGE_SENT, me, msg.chat.id),
-            )
-            .await?;
+            bot.send_message(add_deep_link(text::MESSAGE_SENT, me, msg.chat.id))
+                .chat_id(msg.chat.id)
+                .await?;
         } else {
-            bot.send_message(msg.chat.id, text::ERROR_SENDING_MESSAGE)
+            bot.send_message(text::ERROR_SENDING_MESSAGE)
+                .chat_id(msg.chat.id)
                 .await?;
         }
         dialogue.update(State::default()).await?;
     } else {
         // You can add support for more messages yourself!
-        bot.send_message(msg.chat.id, text::SEND_TEXT).await?;
+        bot.send_message(text::SEND_TEXT)
+            .chat_id(msg.chat.id)
+            .await?;
     }
     Ok(())
 }

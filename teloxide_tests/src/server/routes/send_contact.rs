@@ -1,15 +1,11 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use serde::Deserialize;
 use teloxide::types::{BusinessConnectionId, EffectId, Me, ReplyMarkup, ReplyParameters};
 
 use super::{make_telegram_result, BodyChatId};
-use crate::{
-    server::{routes::check_if_message_exists, SentMessageContact},
-    state::State,
-    MockMessageContact,
-};
+use crate::{server::SentMessageContact, state::State, MockMessageContact};
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct SendMessageContactBody {
@@ -34,6 +30,7 @@ pub async fn send_contact(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessageContact::new().chat(chat);
     message.from = Some(me.user.clone());
@@ -45,14 +42,14 @@ pub async fn send_contact(
     message.effect_id = body.message_effect_id.clone();
     message.business_connection_id = body.business_connection_id.clone();
 
-    if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
-        let reply_to_message = lock
-            .messages
-            .get_message(reply_parameters.message_id.0)
-            .unwrap();
-        message.reply_to_message = Some(Box::new(reply_to_message.clone()));
-    }
+    message.reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);
     }

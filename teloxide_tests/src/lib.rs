@@ -10,7 +10,7 @@
 //! type HandlerResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 //!
 //! async fn hello_world(bot: Bot, message: Message) -> HandlerResult {
-//!     bot.send_message(message.chat.id, "Hello World!").await?;
+//!     bot.send_message("Hello World!").chat_id(message.chat.id).await?;
 //!     Ok(())
 //! }
 //!
@@ -128,17 +128,11 @@
 //! And try to not use the raw bot fields unless you know what you are doing! They are public only
 //! to give more options to those who seek it.
 //!
-//! ## **!!! IMPORTANT !!!**
-//!
-//! If you want to use the database or
-//! something that is shared across all tests, DO IT __AFTER__ THE `MockBot::new()`!!!!!
-//! The creation of the bot creates a safe lock that prevents other tests from starting, before
-//! this bot becomes out of scope.
-//! If you encounter issues regarding this, try to manually add `drop(bot);` at the end of your
-//! tests!
-//! Or use the [serial_test](https://crates.io/crates/serial_test) crate
-//!
-//! Please refer to the [phrase_bot example](https://github.com/LasterAlex/teloxide_tests/tree/master/examples/phrase_bot) for more information
+//! Each mock owns its loopback server and state. Handlers should receive
+//! the configured bot through the dispatcher rather than calling
+//! `Bot::from_env()`. To send from an error handler, use
+//! [`MockBot::error_handler_with_bot`]. Tests using shared external state
+//! should manage that resource's isolation explicitly.
 //!
 #![doc(
     html_logo_url = "https://github.com/user-attachments/assets/627beca8-5852-4c70-97e0-5f4fcb5e2040",

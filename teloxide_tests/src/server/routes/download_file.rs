@@ -19,7 +19,7 @@ pub async fn download_file(
         .files
         .clone()
         .into_iter()
-        .find(|f| f.path == path.1)
+        .find(|f| f.path.as_deref() == Some(path.1.as_str()))
         .is_none()
     {
         return ErrorBadRequest("No such file found").into();

@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder, ResponseError};
+use actix_web::{error::ErrorBadRequest, web, HttpResponse, ResponseError};
 use serde::Deserialize;
 use teloxide::{
     types::{BusinessConnectionId, LinkPreviewOptions, MessageEntity, ParseMode, ReplyMarkup},
@@ -29,35 +29,40 @@ pub struct EditMessageTextBody {
 pub async fn edit_message_text(
     body: web::Json<EditMessageTextBody>,
     state: web::Data<Mutex<State>>,
-) -> impl Responder {
+) -> HttpResponse {
     match (
         body.chat_id.clone(),
         body.message_id,
         body.inline_message_id.clone(),
     ) {
-        (Some(_), Some(message_id), None) => {
+        (Some(chat_id), Some(message_id), None) => {
             let mut lock = state.lock().unwrap();
-            let Some(old_message) = lock.messages.get_message(message_id) else {
+            let Some(old_message) = lock.messages.get_message(chat_id.chat().id, message_id) else {
                 return BotApiError::new(ApiError::MessageToEditNotFound).error_response();
             };
 
             let old_reply_markup = old_message
                 .reply_markup()
                 .map(|kb| ReplyMarkup::InlineKeyboard(kb.clone()));
-            if old_message.text() == Some(&body.text) && old_reply_markup == body.reply_markup {
+            let entities = body.entities.as_deref().unwrap_or_default();
+            if old_message.text() == Some(&body.text)
+                && old_reply_markup == body.reply_markup
+                && old_message.entities().unwrap_or_default() == entities
+            {
                 return BotApiError::new(ApiError::MessageNotModified).error_response();
             }
 
-            lock.messages
-                .edit_message_field(message_id, "text", body.text.clone());
             lock.messages.edit_message_field(
+                chat_id.chat().id,
                 message_id,
-                "entities",
-                body.entities.clone().unwrap_or(vec![]),
+                "text",
+                body.text.clone(),
             );
+            lock.messages
+                .edit_message_field(chat_id.chat().id, message_id, "entities", entities);
             let message = lock
                 .messages
-                .edit_message_reply_markup(message_id, body.reply_markup.clone())
+                .edit_message_reply_markup(chat_id.chat().id, message_id, body.reply_markup.clone())
                 .unwrap();
 
             lock.responses.edited_messages_text.push(EditedMessageText {
@@ -70,5 +75,26 @@ pub async fn edit_message_text(
         // No implementation for inline messages yet, so just return success
         (None, None, Some(_)) => make_telegram_result(true),
         _ => ErrorBadRequest("No message_id or inline_message_id were provided").into(),
+    }
+}
+
+pub async fn edit_message_text_multipart(
+    payload: actix_multipart::Multipart,
+    state: web::Data<Mutex<State>>,
+) -> HttpResponse {
+    match super::parse_text_form(
+        payload,
+        &[
+            "text",
+            "parse_mode",
+            "inline_message_id",
+            "business_connection_id",
+        ],
+        &["rich_message"],
+    )
+    .await
+    {
+        Ok(body) => edit_message_text(web::Json(body), state).await,
+        Err(response) => response,
     }
 }

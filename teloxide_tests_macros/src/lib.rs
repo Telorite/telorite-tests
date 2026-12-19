@@ -221,7 +221,7 @@ pub fn serialize_raw_fields_derive(input: TokenStream) -> TokenStream {
             }
         } else {
             quote! {
-                #field_name: serde_json::from_str(&fields.get(#key).unwrap_or(&String::new())).ok(),
+                #field_name: fields.get(#key).map(|field| serde_json::from_str(field)).transpose().ok()?,
             }
         }
     });
@@ -233,27 +233,25 @@ pub fn serialize_raw_fields_derive(input: TokenStream) -> TokenStream {
                 attachments: &HashMap<String, Attachment>,
                 file_type: FileType,
             ) -> Option<Self> {
-                let attachment = attachments.keys().last();
-                let (file_name, file_data) = match attachment {
-                    Some(attachment) => {
-                        let attach = attachments.get_key_value(attachment)?;
-                        (attach.1.file_name.clone(), &attach.1.file_data)
-                    },
-                    None => match file_type {
-                        FileType::Photo => ("no_name.jpg".to_string(), fields.get("photo")?),
-                        FileType::Video => ("no_name.mp4".to_string(), fields.get("video")?),
-                        FileType::Audio => ("no_name.mp3".to_string(), fields.get("audio")?),
-                        FileType::Document => ("no_name.txt".to_string(), fields.get("document")?),
-                        FileType::Sticker => ("no_name.png".to_string(), fields.get("sticker")?),
-                        FileType::Voice => ("no_name.mp3".to_string(), fields.get("voice")?),
-                        FileType::VideoNote => ("no_name.mp4".to_string(), fields.get("video_note")?),
-                        FileType::Animation => ("no_name.gif".to_string(), fields.get("animation")?),
-                    },
+                let (primary, fallback_name) = file_type.field_and_fallback_filename();
+                let (file_name, file_data) = match fields.get(primary) {
+                    Some(reference) => {
+                        if let Some(key) = reference.strip_prefix("attach://") {
+                            let file = attachments.get(key)?;
+                            (file.file_name.clone(), file.file_data.clone())
+                        } else {
+                            (fallback_name.to_owned(), reference.as_bytes().to_vec())
+                        }
+                    }
+                    None => {
+                        let file = attachments.get(primary)?;
+                        (file.file_name.clone(), file.file_data.clone())
+                    }
                 };
 
                 Some(#name {
-                    file_name: file_name.to_string(),
-                    file_data: file_data.to_string(),
+                    file_name,
+                    file_data,
                     #(#field_serializers)*
                 })
             }

@@ -1,7 +1,7 @@
 use std::{collections::HashMap, sync::Mutex};
 
 use actix_multipart::Multipart;
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use rand::distr::{Alphanumeric, SampleString};
 use serde::Deserialize;
 use teloxide::types::{
@@ -14,7 +14,7 @@ use crate::{
     dataset::{MockMessagePhoto, MockPhotoSize},
     proc_macros::SerializeRawFields,
     server::{
-        routes::{check_if_message_exists, Attachment, FileType, SerializeRawFields},
+        routes::{Attachment, FileType, SerializeRawFields},
         SentMessagePhoto,
     },
     state::State,
@@ -30,6 +30,7 @@ pub async fn send_photo(
     let body =
         SendMessagePhotoBody::serialize_raw_fields(&fields, &attachments, FileType::Photo).unwrap();
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
 
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessagePhoto::new().chat(chat);
@@ -41,14 +42,14 @@ pub async fn send_photo(
     message.effect_id = body.message_effect_id.clone();
     message.business_connection_id = body.business_connection_id.clone();
 
-    if let Some(reply_parameters) = &body.reply_parameters {
-        check_if_message_exists!(lock, reply_parameters.message_id.0);
-        let reply_to_message = lock
-            .messages
-            .get_message(reply_parameters.message_id.0)
-            .unwrap();
-        message.reply_to_message = Some(Box::new(reply_to_message.clone()));
-    }
+    message.reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);
     }
@@ -59,7 +60,7 @@ pub async fn send_photo(
     message.photo = vec![MockPhotoSize::new()
         .file_id(file_id)
         .file_unique_id(file_unique_id)
-        .file_size(body.file_data.bytes().len() as u32)
+        .file_size(body.file_data.len() as u64)
         .build()];
 
     let last_id = lock.messages.max_message_id();
@@ -67,7 +68,7 @@ pub async fn send_photo(
 
     lock.files.push(teloxide::types::File {
         meta: message.photo().unwrap()[0].file.clone(),
-        path: body.file_name.to_owned(),
+        path: Some(body.file_name.to_owned()),
     });
     lock.responses.sent_messages.push(message.clone());
     lock.responses.sent_messages_photo.push(SentMessagePhoto {
@@ -82,7 +83,7 @@ pub async fn send_photo(
 pub struct SendMessagePhotoBody {
     pub chat_id: BodyChatId,
     pub file_name: String,
-    pub file_data: String,
+    pub file_data: Vec<u8>,
     pub caption: Option<String>,
     pub message_thread_id: Option<i64>,
     pub parse_mode: Option<ParseMode>,
