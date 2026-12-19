@@ -28,7 +28,7 @@ impl Stream for InsertingListenerStream {
     type Item = Result<Update, RequestError>;
 
     fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if self.updates.lock().unwrap().len() == 0 {
+        if self.updates.lock().unwrap().is_empty() {
             // A small wait to make sure the state is setteled in?..
             // No idea, but it fixes a bug with test_erased_state...
             sleep(Duration::from_millis(10));

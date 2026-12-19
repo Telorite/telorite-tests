@@ -29,6 +29,11 @@ use crate::{
 
 const DEFAULT_STACK_SIZE: usize = 8 * 1024 * 1024;
 
+type PotentialStorages<S> = (
+    Option<Arc<Arc<InMemStorage<S>>>>,
+    Option<Arc<Arc<ErasedStorage<S>>>>,
+);
+
 type HandlerFactory<E> = dyn Fn(Bot) -> Arc<dyn ErrorHandler<E> + Send + Sync> + Send + Sync;
 
 /// A mocked bot that sends requests to the fake server
@@ -320,12 +325,7 @@ where
         self.state.lock().unwrap().responses.clone()
     }
 
-    fn get_potential_storages<S: Send + 'static>(
-        &self,
-    ) -> (
-        Option<Arc<Arc<InMemStorage<S>>>>,
-        Option<Arc<Arc<ErasedStorage<S>>>>,
-    ) {
+    fn get_potential_storages<S: Send + 'static>(&self) -> PotentialStorages<S> {
         (self.dependencies.try_get(), self.dependencies.try_get())
     }
 

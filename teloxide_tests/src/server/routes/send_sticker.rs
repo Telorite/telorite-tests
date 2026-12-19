@@ -31,6 +31,11 @@ pub async fn send_sticker(
 
     let mut message = MockMessageSticker::new().chat(chat);
     message.from = Some(me.user.clone());
+    message.thread_id = match super::mock_thread_id(body.message_thread_id) {
+        Ok(thread_id) => thread_id,
+        Err(error) => return error.into_response(),
+    };
+    message.is_topic_message = message.thread_id.is_some();
     message.has_protected_content = body.protect_content.unwrap_or(false);
     message.emoji = body.emoji.clone();
     message.effect_id = body.message_effect_id.clone();
@@ -45,7 +50,7 @@ pub async fn send_sticker(
         body.reply_parameters.as_ref(),
     ) {
         Ok(reply) => reply,
-        Err(response) => return response,
+        Err(error) => return error.into_response(),
     };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);

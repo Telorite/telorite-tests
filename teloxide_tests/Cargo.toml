@@ -19,7 +19,7 @@ dotenv = "0.15.0"
 log = "0.4"
 pretty_env_logger = "0.5"
 url = "2.5.1"
-teloxide = { package = "telorite", git = "https://github.com/Telorite/telorite", rev = "d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe", features = ["macros", "sqlite-storage-nativetls"] }
+teloxide = { package = "telorite", git = "https://github.com/Telorite/telorite", rev = "0272606553f16e9ac9f84bf8101f1c8b8b0c5145", features = ["macros", "sqlite-storage-nativetls"] }
 tokio = { version =  "1.38", features = ["rt-multi-thread", "macros"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

@@ -276,17 +276,35 @@ where
     )
 }
 
+pub(crate) struct MockBadRequest(&'static str);
+
+impl MockBadRequest {
+    fn into_response(self) -> HttpResponse {
+        bot_api_bad_request(self.0)
+    }
+}
+
+fn mock_thread_id(raw: Option<i64>) -> Result<Option<teloxide::types::ThreadId>, MockBadRequest> {
+    use teloxide::types::{MessageId, ThreadId};
+    raw.map(|id| {
+        i32::try_from(id)
+            .map(|id| ThreadId(MessageId(id)))
+            .map_err(|_| MockBadRequest("Bad Request: message_thread_id is out of range"))
+    })
+    .transpose()
+}
+
 fn resolve_mock_reply(
     messages: &crate::server::messages::Messages,
     destination: teloxide::types::ChatId,
     parameters: Option<&teloxide::types::ReplyParameters>,
-) -> Result<Option<Box<teloxide::types::Message>>, HttpResponse> {
+) -> Result<Option<Box<teloxide::types::Message>>, MockBadRequest> {
     use teloxide::types::Recipient;
     let Some(parameters) = parameters else {
         return Ok(None);
     };
     let Some(message_id) = parameters.message_id else {
-        return Err(bot_api_bad_request(
+        return Err(MockBadRequest(
             "Bad Request: The mock does not implement replies to ephemeral messages",
         ));
     };
@@ -300,7 +318,7 @@ fn resolve_mock_reply(
     match messages.get_message(chat_id, message_id.0) {
         Some(message) => Ok(Some(Box::new(message))),
         None if same_chat && parameters.allow_sending_without_reply == Some(true) => Ok(None),
-        None => Err(bot_api_bad_request("Bad Request: Message not found")),
+        None => Err(MockBadRequest("Bad Request: Message not found")),
     }
 }
 
@@ -328,14 +346,14 @@ pub(crate) async fn parse_text_form<T: serde::de::DeserializeOwned>(
     mut payload: actix_multipart::Multipart,
     string_fields: &[&str],
     unsupported_fields: &[&str],
-) -> Result<T, HttpResponse> {
+) -> Result<T, MockBadRequest> {
     let (fields, attachments) = get_raw_multipart_fields(&mut payload).await;
     if !attachments.is_empty()
         || unsupported_fields
             .iter()
             .any(|key| fields.contains_key(*key))
     {
-        return Err(bot_api_bad_request(
+        return Err(MockBadRequest(
             "Bad Request: mocked route does not implement these media fields",
         ));
     }
@@ -348,11 +366,11 @@ pub(crate) async fn parse_text_form<T: serde::de::DeserializeOwned>(
                 serde_json::Value::String(value)
             } else {
                 serde_json::from_str(&value)
-                    .map_err(|_| bot_api_bad_request("Bad Request: invalid multipart field"))?
+                    .map_err(|_| MockBadRequest("Bad Request: invalid multipart field"))?
             };
             Ok((key, wire_value))
         })
-        .collect::<Result<serde_json::Map<String, serde_json::Value>, HttpResponse>>()?;
+        .collect::<Result<serde_json::Map<String, serde_json::Value>, MockBadRequest>>()?;
     serde_json::from_value(serde_json::Value::Object(body))
-        .map_err(|_| bot_api_bad_request("Bad Request: invalid multipart body"))
+        .map_err(|_| MockBadRequest("Bad Request: invalid multipart body"))
 }

@@ -44,7 +44,11 @@ pub async fn send_media_group(
         body.reply_parameters.as_ref(),
     ) {
         Ok(reply) => reply,
-        Err(response) => return response,
+        Err(error) => return error.into_response(),
+    };
+    let thread_id = match super::mock_thread_id(body.message_thread_id) {
+        Ok(thread_id) => thread_id,
+        Err(error) => return error.into_response(),
     };
     let media_group_id = MediaGroupId(Alphanumeric.sample_string(&mut rand::rng(), 16));
 
@@ -63,6 +67,8 @@ pub async fn send_media_group(
 
                 mock_message.has_protected_content = protect_content.unwrap_or(false);
                 mock_message.reply_to_message = reply_to_message.clone();
+                mock_message.thread_id = thread_id;
+                mock_message.is_topic_message = thread_id.is_some();
                 mock_message.caption = audio.caption.clone();
                 mock_message.caption_entities = audio.caption_entities.clone().unwrap_or_default();
                 mock_message.media_group_id = Some(media_group_id.clone());
@@ -93,6 +99,8 @@ pub async fn send_media_group(
 
                 mock_message.has_protected_content = protect_content.unwrap_or(false);
                 mock_message.reply_to_message = reply_to_message.clone();
+                mock_message.thread_id = thread_id;
+                mock_message.is_topic_message = thread_id.is_some();
                 mock_message.caption = document.caption.clone();
                 mock_message.caption_entities =
                     document.caption_entities.clone().unwrap_or_default();
@@ -121,6 +129,8 @@ pub async fn send_media_group(
 
                 mock_message.has_protected_content = protect_content.unwrap_or(false);
                 mock_message.reply_to_message = reply_to_message.clone();
+                mock_message.thread_id = thread_id;
+                mock_message.is_topic_message = thread_id.is_some();
                 mock_message.caption = photo.caption.clone();
                 mock_message.caption_entities = photo.caption_entities.clone().unwrap_or_default();
                 mock_message.media_group_id = Some(media_group_id.clone());
@@ -150,6 +160,8 @@ pub async fn send_media_group(
 
                 mock_message.has_protected_content = protect_content.unwrap_or(false);
                 mock_message.reply_to_message = reply_to_message.clone();
+                mock_message.thread_id = thread_id;
+                mock_message.is_topic_message = thread_id.is_some();
                 mock_message.caption = video.caption.clone();
                 mock_message.caption_entities = video.caption_entities.clone().unwrap_or_default();
                 mock_message.media_group_id = Some(media_group_id.clone());
@@ -212,17 +224,16 @@ impl SendMediaGroupBody {
         let mut media: Vec<MediaGroupInputMedia> = vec![];
         for raw_media_item in raw_media.iter() {
             let raw_media_string = raw_media_item.get("media").unwrap().as_str().unwrap();
-            let file_name;
-            let file_data;
-            if raw_media_string.starts_with("attach://") {
-                let raw_name = raw_media_string.strip_prefix("attach://").unwrap();
-                let attachment = attachments.get(raw_name).expect("No attachment was found!");
-                file_name = Some(attachment.file_name.clone());
-                file_data = attachment.file_data.clone();
-            } else {
-                file_name = None;
-                file_data = raw_media_string.as_bytes().to_vec();
-            }
+            let (file_name, file_data) =
+                if let Some(raw_name) = raw_media_string.strip_prefix("attach://") {
+                    let attachment = attachments.get(raw_name).expect("No attachment was found!");
+                    (
+                        Some(attachment.file_name.clone()),
+                        attachment.file_data.clone(),
+                    )
+                } else {
+                    (None, raw_media_string.as_bytes().to_vec())
+                };
 
             let media_type = raw_media_item.get("type").unwrap();
             let caption = raw_media_item

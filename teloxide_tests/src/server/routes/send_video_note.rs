@@ -34,6 +34,11 @@ pub async fn send_video_note(
 
     let mut message = MockMessageVideoNote::new().chat(chat.clone());
     message.from = Some(me.user.clone());
+    message.thread_id = match super::mock_thread_id(body.message_thread_id) {
+        Ok(thread_id) => thread_id,
+        Err(error) => return error.into_response(),
+    };
+    message.is_topic_message = message.thread_id.is_some();
     message.has_protected_content = body.protect_content.unwrap_or(false);
 
     message.reply_to_message = match super::resolve_mock_reply(
@@ -42,7 +47,7 @@ pub async fn send_video_note(
         body.reply_parameters.as_ref(),
     ) {
         Ok(reply) => reply,
-        Err(response) => return response,
+        Err(error) => return error.into_response(),
     };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);

@@ -41,15 +41,11 @@ pub async fn send_message(
     message.effect_id = body.message_effect_id.clone();
     message.business_connection_id = body.business_connection_id.clone();
 
-    if let Some(thread) = body.message_thread_id {
-        let Ok(thread) = i32::try_from(thread) else {
-            return super::bot_api_bad_request("Bad Request: message_thread_id is out of range");
-        };
-        message.thread_id = Some(teloxide::types::ThreadId(teloxide::types::MessageId(
-            thread,
-        )));
-        message.is_topic_message = true;
-    }
+    message.thread_id = match super::mock_thread_id(body.message_thread_id) {
+        Ok(thread_id) => thread_id,
+        Err(error) => return error.into_response(),
+    };
+    message.is_topic_message = message.thread_id.is_some();
 
     message.entities = body.entities.clone().unwrap_or_default();
     message.reply_to_message = match super::resolve_mock_reply(
@@ -58,7 +54,7 @@ pub async fn send_message(
         body.reply_parameters.as_ref(),
     ) {
         Ok(reply) => reply,
-        Err(response) => return response,
+        Err(error) => return error.into_response(),
     };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);

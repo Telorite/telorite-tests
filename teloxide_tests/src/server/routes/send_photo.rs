@@ -35,6 +35,11 @@ pub async fn send_photo(
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessagePhoto::new().chat(chat);
     message.from = Some(me.user.clone());
+    message.thread_id = match super::mock_thread_id(body.message_thread_id) {
+        Ok(thread_id) => thread_id,
+        Err(error) => return error.into_response(),
+    };
+    message.is_topic_message = message.thread_id.is_some();
     message.has_protected_content = body.protect_content.unwrap_or(false);
     message.caption = body.caption.clone();
     message.caption_entities = body.caption_entities.clone().unwrap_or_default();
@@ -48,7 +53,7 @@ pub async fn send_photo(
         body.reply_parameters.as_ref(),
     ) {
         Ok(reply) => reply,
-        Err(response) => return response,
+        Err(error) => return error.into_response(),
     };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);

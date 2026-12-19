@@ -29,13 +29,18 @@ pub async fn send_dice(
     let target_id = chat.id;
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessageDice::new().chat(chat);
+    message.thread_id = match super::mock_thread_id(body.message_thread_id) {
+        Ok(thread_id) => thread_id,
+        Err(error) => return error.into_response(),
+    };
+    message.is_topic_message = message.thread_id.is_some();
     message.emoji = body.emoji.clone().unwrap_or(MockMessageDice::EMOJI);
     // Random from 1 to 5 because it fits all the emoji
     message.value = (1 + rand::random::<u8>() % 5) as u8;
-    if let Err(response) =
+    if let Err(error) =
         super::resolve_mock_reply(&lock.messages, target_id, body.reply_parameters.as_ref())
     {
-        return response;
+        return error.into_response();
     }
 
     let last_id = lock.messages.max_message_id();
