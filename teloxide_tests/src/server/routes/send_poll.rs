@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, HttpResponse};
+use actix_web::{web, HttpResponse};
 use chrono::DateTime;
 use serde::Deserialize;
 use teloxide::types::{
@@ -9,11 +9,7 @@ use teloxide::types::{
 };
 
 use super::{make_telegram_result, BodyChatId};
-use crate::{
-    server::{routes::check_if_message_exists, SentMessagePoll},
-    state::State,
-    MockMessagePoll,
-};
+use crate::{server::SentMessagePoll, state::State, MockMessagePoll};
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct SendMessagePollBody {
@@ -88,19 +84,14 @@ pub async fn send_poll(
     message.effect_id = body.message_effect_id.clone();
     message.question_entities = body.question_entities.clone();
 
-    if let Some(reply_parameters) = &body.reply_parameters {
-        let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
-        let Some(reply_message_id) = reply_parameters.message_id else {
-            return ErrorBadRequest("The mock does not implement replies to ephemeral messages")
-                .into();
-        };
-        check_if_message_exists!(lock, reply_chat_id, reply_message_id.0);
-        let reply_to_message = lock
-            .messages
-            .get_message(reply_chat_id, reply_message_id.0)
-            .unwrap();
-        message.reply_to_message = Some(Box::new(reply_to_message.clone()));
-    }
+    message.reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);
     }

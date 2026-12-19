@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use serde::Deserialize;
 use teloxide::types::{
     BusinessConnectionId, EffectId, LinkPreviewOptions, Me, MessageEntity, ParseMode, ReplyMarkup,
@@ -8,11 +8,7 @@ use teloxide::types::{
 };
 
 use super::{make_telegram_result, BodyChatId};
-use crate::{
-    dataset::message_common::MockMessageText,
-    server::{routes::check_if_message_exists, SentMessageText},
-    state::State,
-};
+use crate::{dataset::message_common::MockMessageText, server::SentMessageText, state::State};
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct SendMessageTextBody {
@@ -45,20 +41,25 @@ pub async fn send_message(
     message.effect_id = body.message_effect_id.clone();
     message.business_connection_id = body.business_connection_id.clone();
 
-    message.entities = body.entities.clone().unwrap_or_default();
-    if let Some(reply_parameters) = &body.reply_parameters {
-        let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
-        let Some(reply_message_id) = reply_parameters.message_id else {
-            return ErrorBadRequest("The mock does not implement replies to ephemeral messages")
-                .into();
+    if let Some(thread) = body.message_thread_id {
+        let Ok(thread) = i32::try_from(thread) else {
+            return super::bot_api_bad_request("Bad Request: message_thread_id is out of range");
         };
-        check_if_message_exists!(lock, reply_chat_id, reply_message_id.0);
-        let reply_to_message = lock
-            .messages
-            .get_message(reply_chat_id, reply_message_id.0)
-            .unwrap();
-        message.reply_to_message = Some(Box::new(reply_to_message.clone()));
+        message.thread_id = Some(teloxide::types::ThreadId(teloxide::types::MessageId(
+            thread,
+        )));
+        message.is_topic_message = true;
     }
+
+    message.entities = body.entities.clone().unwrap_or_default();
+    message.reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);
     }

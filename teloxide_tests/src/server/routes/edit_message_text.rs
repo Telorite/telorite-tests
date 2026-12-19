@@ -44,7 +44,11 @@ pub async fn edit_message_text(
             let old_reply_markup = old_message
                 .reply_markup()
                 .map(|kb| ReplyMarkup::InlineKeyboard(kb.clone()));
-            if old_message.text() == Some(&body.text) && old_reply_markup == body.reply_markup {
+            let entities = body.entities.as_deref().unwrap_or_default();
+            if old_message.text() == Some(&body.text)
+                && old_reply_markup == body.reply_markup
+                && old_message.entities().unwrap_or_default() == entities
+            {
                 return BotApiError::new(ApiError::MessageNotModified).error_response();
             }
 
@@ -54,12 +58,8 @@ pub async fn edit_message_text(
                 "text",
                 body.text.clone(),
             );
-            lock.messages.edit_message_field(
-                chat_id.chat().id,
-                message_id,
-                "entities",
-                body.entities.clone().unwrap_or(vec![]),
-            );
+            lock.messages
+                .edit_message_field(chat_id.chat().id, message_id, "entities", entities);
             let message = lock
                 .messages
                 .edit_message_reply_markup(chat_id.chat().id, message_id, body.reply_markup.clone())

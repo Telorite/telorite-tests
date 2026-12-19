@@ -1,7 +1,7 @@
 use std::{collections::HashMap, str::FromStr, sync::Mutex};
 
 use actix_multipart::Multipart;
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{web, Responder};
 use mime::Mime;
 use rand::distr::{Alphanumeric, SampleString};
 use serde::Deserialize;
@@ -15,7 +15,7 @@ use crate::{
     dataset::{MockMessageVideo, MockVideo},
     proc_macros::SerializeRawFields,
     server::{
-        routes::{check_if_message_exists, Attachment, FileType, SerializeRawFields},
+        routes::{Attachment, FileType, SerializeRawFields},
         SentMessageVideo,
     },
     state::State,
@@ -42,19 +42,14 @@ pub async fn send_video(
     message.effect_id = body.message_effect_id.clone();
     message.business_connection_id = body.business_connection_id.clone();
 
-    if let Some(reply_parameters) = &body.reply_parameters {
-        let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
-        let Some(reply_message_id) = reply_parameters.message_id else {
-            return ErrorBadRequest("The mock does not implement replies to ephemeral messages")
-                .into();
-        };
-        check_if_message_exists!(lock, reply_chat_id, reply_message_id.0);
-        let reply_to_message = lock
-            .messages
-            .get_message(reply_chat_id, reply_message_id.0)
-            .unwrap();
-        message.reply_to_message = Some(Box::new(reply_to_message.clone()));
-    }
+    message.reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
 
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);

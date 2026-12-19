@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-teloxide = { package = "telorite", git = "https://github.com/Telorite/telorite", rev = "fbcf6245ffff1e72b2b86e57e951098cbc9a913c", features = ["macros"] }
+teloxide = { package = "telorite", git = "https://github.com/Telorite/telorite", rev = "d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe", features = ["macros"] }
 tokio = { version =  "1.38", features = ["rt-multi-thread", "macros"] }
 dotenv = "0.15.0"
 log = "0.4"

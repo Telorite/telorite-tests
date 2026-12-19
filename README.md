@@ -17,7 +17,7 @@ are aliases for the Telorite packages; keep compatible dependencies on the
 
 ```toml
 [dependencies]
-teloxide = { package = "telorite", git = "https://github.com/Telorite/telorite", rev = "fbcf6245ffff1e72b2b86e57e951098cbc9a913c", features = ["macros"] }
+teloxide = { package = "telorite", git = "https://github.com/Telorite/telorite", rev = "d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe", features = ["macros"] }
 
 [dev-dependencies]
 # Point this at a checkout of the port.

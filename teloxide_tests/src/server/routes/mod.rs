@@ -276,6 +276,34 @@ where
     )
 }
 
+fn resolve_mock_reply(
+    messages: &crate::server::messages::Messages,
+    destination: teloxide::types::ChatId,
+    parameters: Option<&teloxide::types::ReplyParameters>,
+) -> Result<Option<Box<teloxide::types::Message>>, HttpResponse> {
+    use teloxide::types::Recipient;
+    let Some(parameters) = parameters else {
+        return Ok(None);
+    };
+    let Some(message_id) = parameters.message_id else {
+        return Err(bot_api_bad_request(
+            "Bad Request: The mock does not implement replies to ephemeral messages",
+        ));
+    };
+    let chat_id = reply_chat_id(parameters, destination);
+    // This mock does not resolve channel aliases to actual chats, so only
+    // consider a missing reply optional when it explicitly refers to the same chat.
+    let same_chat = parameters
+        .chat_id
+        .as_ref()
+        .is_none_or(|target| matches!(target, Recipient::Id(id) if *id == destination));
+    match messages.get_message(chat_id, message_id.0) {
+        Some(message) => Ok(Some(Box::new(message))),
+        None if same_chat && parameters.allow_sending_without_reply == Some(true) => Ok(None),
+        None => Err(bot_api_bad_request("Bad Request: Message not found")),
+    }
+}
+
 fn reply_chat_id(
     parameters: &teloxide::types::ReplyParameters,
     destination: teloxide::types::ChatId,

@@ -16,10 +16,8 @@ use super::{
     MediaGroupInputMediaVideo,
 };
 use crate::{
-    server::{routes::check_if_message_exists, SentMediaGroup},
-    state::State,
-    MockMessageAudio, MockMessageDocument, MockMessagePhoto, MockMessageVideo, MockPhotoSize,
-    MockVideo,
+    server::SentMediaGroup, state::State, MockMessageAudio, MockMessageDocument, MockMessagePhoto,
+    MockMessageVideo, MockPhotoSize, MockVideo,
 };
 
 pub async fn send_media_group(
@@ -40,21 +38,14 @@ pub async fn send_media_group(
     let protect_content = body.protect_content;
     let message_effect_id = body.message_effect_id.clone();
     let business_connection_id = body.business_connection_id.clone();
-    let mut reply_to_message = None;
-    if let Some(reply_parameters) = &body.reply_parameters {
-        let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
-        let Some(reply_message_id) = reply_parameters.message_id else {
-            return ErrorBadRequest("The mock does not implement replies to ephemeral messages")
-                .into();
-        };
-        check_if_message_exists!(lock, reply_chat_id, reply_message_id.0);
-        // All of messages in the media group are replying to the same message
-        reply_to_message = Some(Box::new(
-            lock.messages
-                .get_message(reply_chat_id, reply_message_id.0)
-                .unwrap(),
-        ));
-    }
+    let reply_to_message = match super::resolve_mock_reply(
+        &lock.messages,
+        target_id,
+        body.reply_parameters.as_ref(),
+    ) {
+        Ok(reply) => reply,
+        Err(response) => return response,
+    };
     let media_group_id = MediaGroupId(Alphanumeric.sample_string(&mut rand::rng(), 16));
 
     let mut messages: Vec<Message> = vec![];
