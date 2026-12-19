@@ -186,6 +186,7 @@ pub trait SerializeRawFields {
 #[derive(Debug, Serialize)]
 struct TelegramResponse {
     ok: bool,
+    error_code: u16,
     description: String,
 }
 
@@ -214,6 +215,7 @@ impl ResponseError for BotApiError {
     fn error_response(&self) -> HttpResponse<actix_web::body::BoxBody> {
         let response = TelegramResponse {
             ok: false,
+            error_code: self.status_code().as_u16(),
             description: self.error.to_string(),
         };
         HttpResponse::build(self.status_code())
@@ -226,7 +228,7 @@ impl ResponseError for BotApiError {
 macro_rules! check_if_message_exists {
     ($lock:expr, $chat_id:expr, $msg_id:expr) => {
         if $lock.messages.get_message($chat_id, $msg_id).is_none() {
-            return ErrorBadRequest("Message not found").into();
+            return super::bot_api_bad_request("Bad Request: Message not found");
         }
     };
 }
@@ -284,4 +286,45 @@ fn reply_chat_id(
         Some(Recipient::ChannelUsername(name)) => ChatId(BodyChatId::Text(name.clone()).id()),
         None => destination,
     }
+}
+
+fn bot_api_bad_request(description: &str) -> HttpResponse {
+    HttpResponse::BadRequest().json(TelegramResponse {
+        ok: false,
+        error_code: 400,
+        description: description.to_owned(),
+    })
+}
+
+pub(crate) async fn parse_text_form<T: serde::de::DeserializeOwned>(
+    mut payload: actix_multipart::Multipart,
+    string_fields: &[&str],
+    unsupported_fields: &[&str],
+) -> Result<T, HttpResponse> {
+    let (fields, attachments) = get_raw_multipart_fields(&mut payload).await;
+    if !attachments.is_empty()
+        || unsupported_fields
+            .iter()
+            .any(|key| fields.contains_key(*key))
+    {
+        return Err(bot_api_bad_request(
+            "Bad Request: mocked route does not implement these media fields",
+        ));
+    }
+    let body = fields
+        .into_iter()
+        .map(|(key, value)| {
+            let wire_value = if string_fields.contains(&key.as_str())
+                || key == "chat_id" && value.starts_with('@')
+            {
+                serde_json::Value::String(value)
+            } else {
+                serde_json::from_str(&value)
+                    .map_err(|_| bot_api_bad_request("Bad Request: invalid multipart field"))?
+            };
+            Ok((key, wire_value))
+        })
+        .collect::<Result<serde_json::Map<String, serde_json::Value>, HttpResponse>>()?;
+    serde_json::from_value(serde_json::Value::Object(body))
+        .map_err(|_| bot_api_bad_request("Bad Request: invalid multipart body"))
 }

@@ -44,10 +44,14 @@ pub async fn send_video(
 
     if let Some(reply_parameters) = &body.reply_parameters {
         let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
-        check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
+        let Some(reply_message_id) = reply_parameters.message_id else {
+            return ErrorBadRequest("The mock does not implement replies to ephemeral messages")
+                .into();
+        };
+        check_if_message_exists!(lock, reply_chat_id, reply_message_id.0);
         let reply_to_message = lock
             .messages
-            .get_message(reply_chat_id, reply_parameters.message_id.0)
+            .get_message(reply_chat_id, reply_message_id.0)
             .unwrap();
         message.reply_to_message = Some(Box::new(reply_to_message.clone()));
     }
@@ -62,7 +66,7 @@ pub async fn send_video(
     message.video = MockVideo::new()
         .file_id(file_id)
         .file_unique_id(file_unique_id)
-        .file_size(body.file_data.len() as u32)
+        .file_size(body.file_data.len() as u64)
         .file_name(body.file_name.clone())
         .width(body.width.unwrap_or(100))
         .height(body.height.unwrap_or(100))
@@ -75,7 +79,7 @@ pub async fn send_video(
 
     lock.files.push(teloxide::types::File {
         meta: message.video().unwrap().file.clone(),
-        path: body.file_name.to_owned(),
+        path: Some(body.file_name.to_owned()),
     });
     lock.responses.sent_messages.push(message.clone());
     lock.responses.sent_messages_video.push(SentMessageVideo {

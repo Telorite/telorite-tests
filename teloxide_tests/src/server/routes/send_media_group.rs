@@ -43,11 +43,15 @@ pub async fn send_media_group(
     let mut reply_to_message = None;
     if let Some(reply_parameters) = &body.reply_parameters {
         let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
-        check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
+        let Some(reply_message_id) = reply_parameters.message_id else {
+            return ErrorBadRequest("The mock does not implement replies to ephemeral messages")
+                .into();
+        };
+        check_if_message_exists!(lock, reply_chat_id, reply_message_id.0);
         // All of messages in the media group are replying to the same message
         reply_to_message = Some(Box::new(
             lock.messages
-                .get_message(reply_chat_id, reply_parameters.message_id.0)
+                .get_message(reply_chat_id, reply_message_id.0)
                 .unwrap(),
         ));
     }
@@ -80,7 +84,7 @@ pub async fn send_media_group(
                 mock_message.file_name = Some(audio.file_name.clone());
                 mock_message.file_id = file_id;
                 mock_message.file_unique_id = file_unique_id;
-                mock_message.file_size = audio.file_data.len() as u32;
+                mock_message.file_size = audio.file_data.len() as u64;
                 mock_message.mime_type = mime_guess::from_path(&audio.file_name).first();
 
                 mock_message.id = MessageId(last_id + 1);
@@ -88,7 +92,7 @@ pub async fn send_media_group(
 
                 lock.files.push(teloxide::types::File {
                     meta: message.audio().unwrap().file.clone(),
-                    path: audio.file_name.clone(),
+                    path: Some(audio.file_name.clone()),
                 });
             }
             MediaGroupInputMedia::InputMediaDocument(document) => {
@@ -108,7 +112,7 @@ pub async fn send_media_group(
                 mock_message.file_name = Some(document.file_name.clone());
                 mock_message.file_id = file_id;
                 mock_message.file_unique_id = file_unique_id;
-                mock_message.file_size = document.file_data.len() as u32;
+                mock_message.file_size = document.file_data.len() as u64;
                 mock_message.mime_type = mime_guess::from_path(&document.file_name).first();
 
                 mock_message.id = MessageId(last_id + 1);
@@ -116,7 +120,7 @@ pub async fn send_media_group(
 
                 lock.files.push(teloxide::types::File {
                     meta: message.document().unwrap().file.clone(),
-                    path: document.file_name.clone(),
+                    path: Some(document.file_name.clone()),
                 });
             }
             MediaGroupInputMedia::InputMediaPhoto(photo) => {
@@ -136,7 +140,7 @@ pub async fn send_media_group(
 
                 mock_photo.file_id = file_id;
                 mock_photo.file_unique_id = file_unique_id;
-                mock_photo.file_size = photo.file_data.len() as u32;
+                mock_photo.file_size = photo.file_data.len() as u64;
 
                 mock_message.photo = vec![mock_photo.build()];
 
@@ -145,7 +149,7 @@ pub async fn send_media_group(
 
                 lock.files.push(teloxide::types::File {
                     meta: message.photo().unwrap().first().unwrap().clone().file,
-                    path: photo.file_name.clone(),
+                    path: Some(photo.file_name.clone()),
                 });
             }
             MediaGroupInputMedia::InputMediaVideo(video) => {
@@ -169,7 +173,7 @@ pub async fn send_media_group(
                 mock_video.duration = video.duration.unwrap_or(Seconds::from_seconds(1));
                 mock_video.file_id = file_id;
                 mock_video.file_unique_id = file_unique_id;
-                mock_video.file_size = video.file_data.len() as u32;
+                mock_video.file_size = video.file_data.len() as u64;
                 mock_video.file_name = Some(video.file_name.clone());
 
                 mock_message.video = mock_video.build();
@@ -179,7 +183,7 @@ pub async fn send_media_group(
 
                 lock.files.push(teloxide::types::File {
                     meta: message.video().unwrap().file.clone(),
-                    path: video.file_name.clone(),
+                    path: Some(video.file_name.clone()),
                 });
             }
         }

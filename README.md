@@ -1,36 +1,45 @@
-<div align="center">
-  <img src="https://github.com/user-attachments/assets/627beca8-5852-4c70-97e0-5f4fcb5e2040" width="250"/>
-  <h1><code>teloxide_tests</code></h1>
-  <a href="https://docs.rs/teloxide_tests/">
-    <img src="https://docs.rs/teloxide_tests/badge.svg">
-  </a>
-  <a href="https://github.com/LasterAlex/teloxide_tests/actions">
-    <img src="https://github.com/LasterAlex/teloxide_tests/workflows/Continuous%20integration/badge.svg">
-  </a>
-  <a href="https://crates.io/crates/teloxide_tests">
-    <img src="https://img.shields.io/crates/v/teloxide_tests.svg">
-  </a>
-  <a href="https://github.com/teloxide/teloxide">
-    <img src="https://img.shields.io/badge/teloxide%20version-0.17.0-green">
-  </a>
-  <a href="https://t.me/teloxide_tests">
-    <img src="https://img.shields.io/badge/support-t.me%2Fteloxide__tests-blueviolet">
-  </a>
+# Telorite Tests
 
-  A crate that allows you to unit test your teloxide bots easily! No internet, accounts or anything required!
-</div>
+Mock Telegram Bot API locally to test [Telorite](https://github.com/Telorite/telorite)
+handlers without a bot token or a live Telegram connection.
+
+Based on [LasterAlex/teloxide_tests](https://github.com/LasterAlex/teloxide_tests).
+The upstream Git history and MIT license are retained.
+
+## Preview for Telorite 0.21
+
+This port targets an exact Telorite release-candidate source revision.
+Neither this port nor the Telorite framework revision below is a crates.io release.
+The workspace directory and Rust import names remain compatible with existing
+`use teloxide::...` and `use teloxide_tests::...` code. Cargo dependency names
+are aliases for the Telorite packages; keep compatible dependencies on the
+*same* Git source and revision so handler and dependency types match.
+
+```toml
+[dependencies]
+teloxide = { package = "telorite", git = "https://github.com/Telorite/telorite", rev = "fbcf6245ffff1e72b2b86e57e951098cbc9a913c", features = ["macros"] }
+
+[dev-dependencies]
+# Point this at a checkout of the port.
+teloxide_tests = { package = "telorite-tests", path = "../telorite-tests/teloxide_tests" }
+```
+
+If your bot depends on dptree directly, switch that dependency to
+`dptree = { package = "telorite-dptree", version = "=0.6.0" }` or use
+`teloxide::dptree`. A registry `dptree` or upstream `teloxide` creates
+a different Rust type identity.
 
 ## What this crate has
 
-- Easy testing of handlers with access to raw bot requests (see [hello_world_bot](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/hello_world_bot/src/main.rs))
-- Support of dependencies, changes of `me`, distribution_function and multiple updates (see [album_bot](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/album_bot/src/main.rs))
-- Syntactic sugar and native support for storage, dialogue and states (see [calculator_bot](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/calculator_bot/src/tests.rs))
-- Fake file getting and downloading (see [file_download_bot](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/file_download_bot/src/main.rs))
-- Ability to be used with databases (see [phrase_bot](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/phrase_bot/src/main.rs))
+- Easy testing of handlers with access to raw bot requests (see [hello_world_bot](examples/hello_world_bot/src/main.rs))
+- Support of dependencies, changes of `me`, distribution_function and multiple updates (see [album_bot](examples/album_bot/src/main.rs))
+- Syntactic sugar and native support for storage, dialogue and states (see [calculator_bot](examples/calculator_bot/src/tests.rs))
+- Fake file getting and downloading (see [file_download_bot](examples/file_download_bot/src/main.rs))
+- Ability to be used with databases (see [phrase_bot](examples/phrase_bot/src/main.rs))
 
 ## Examples
 
-Simplified [[`hello_world_bot`]](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/hello_world_bot/src/main.rs)
+Simplified [[`hello_world_bot`]](examples/hello_world_bot/src/main.rs)
 ```rust,ignore
 #[tokio::test]
 async fn test_hello_world() {
@@ -48,7 +57,7 @@ async fn test_hello_world() {
 }
 ```
 
-[[`file_download_bot`]](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/file_download_bot/src/main.rs)
+[[`file_download_bot`]](examples/file_download_bot/src/main.rs)
 ```rust,ignore
 #[tokio::test]
 async fn test_not_a_document() {
@@ -64,7 +73,7 @@ async fn test_download_document_and_check() {
 }
 ```
 
-[[`calculator_bot`]](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/calculator_bot/src/tests.rs)
+[[`calculator_bot`]](examples/calculator_bot/src/tests.rs)
 ```rust,ignore
 #[tokio::test]
 async fn test_what_is_the_first_number() {
@@ -83,9 +92,9 @@ async fn test_what_is_the_first_number() {
 }
 ```
 
-You can see more useful examples at [examples/](https://github.com/LasterAlex/teloxide_tests/tree/master/examples) and the docs at [docs.rs](https://docs.rs/teloxide_tests)
+You can see more useful examples at [examples/](examples)
 
-It is highly reccomended you read at least [`hello_world_bot`](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/hello_world_bot/src/main.rs) (there is a lot of comments that explain how to use this crate which i removed in the README) and [`calculator_bot`](https://github.com/LasterAlex/teloxide_tests/blob/master/examples/calculator_bot/src/tests.rs) (it teaches about the syntactic sugar and working with dialogue)
+It is highly reccomended you read at least [`hello_world_bot`](examples/hello_world_bot/src/main.rs) (there is a lot of comments that explain how to use this crate which i removed in the README) and [`calculator_bot`](examples/calculator_bot/src/tests.rs) (it teaches about the syntactic sugar and working with dialogue)
 
 ## How to implement it?
 
@@ -106,7 +115,7 @@ Hopefully it is as easy as doing what happens in `./examples`
 
 1. Race conditions. They are, to my knowledge, the most difficult.
 
-2. And also when you use a method that is still not supported by this crate. Please refer to the docs to see, what endpoints are implemented in the latest release (or look at [server/routes](https://github.com/LasterAlex/teloxide_tests/tree/master/teloxide_tests/src/server/routes) files to look at the current endpoints)
+2. And also when you use a method that is still not supported by this crate. Please refer to the docs to see, what endpoints are implemented in the latest release (or look at [server/routes](teloxide_tests/src/server/routes) files to look at the current endpoints)
 
 3. Maybe also the fact that the fake server actually checks the messages and files that are present, and it starts with a clean state. You can't just send a file by file_id or forward a message by an arbitrary message_id that was sent long ago, the bot wouldn't know what to do with it, so you need to separately add it by dispatching the bot with that update, so that it gets added as the user message to memory (you can change file_id and message_id in the mocked structs to anything you need).
 
@@ -126,7 +135,7 @@ Hopefully it is as easy as doing what happens in `./examples`
 
 ## Contributing
 
-Please see [CONTRIBUTING.md](https://github.com/LasterAlex/teloxide_tests/blob/master/CONTRIBUTING.md)
+Please see [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Todo
 

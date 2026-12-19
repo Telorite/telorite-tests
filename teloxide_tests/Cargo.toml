@@ -1,13 +1,13 @@
 [package]
-name = "teloxide_tests"
+name = "telorite-tests"
 version = "0.4.0"
-edition = "2021"
-description = "Test suite for teloxide bots"
+edition.workspace = true
+rust-version.workspace = true
+description = "Mock Bot API test suite for Telorite bots"
 
 license = "MIT"
 readme = "../README.md"
-documentation = "https://docs.rs/teloxide_tests/"
-repository = "https://github.com/LasterAlex/teloxide_tests"
+repository = "https://github.com/Telorite/telorite-tests"
 
 keywords = ["teloxide", "telegram", "unit_test", "test", "testing"]
 categories = ["development-tools::testing"]
@@ -19,12 +19,11 @@ dotenv = "0.15.0"
 log = "0.4"
 pretty_env_logger = "0.5"
 url = "2.5.1"
-reqwest = "0.12.5"
-teloxide = { version = "0.17.0", features = ["macros", "sqlite-storage-nativetls"] }
+teloxide = { package = "telorite", git = "https://github.com/Telorite/telorite", rev = "fbcf6245ffff1e72b2b86e57e951098cbc9a913c", features = ["macros", "sqlite-storage-nativetls"] }
 tokio = { version =  "1.38", features = ["rt-multi-thread", "macros"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-teloxide_tests_macros = { version = "0.2.0", path = "../teloxide_tests_macros" }
+teloxide_tests_macros = { package = "telorite-tests-macros", path = "../teloxide_tests_macros", version = "0.2.0" }
 mime = "0.3.17"
 chrono = "0.4.38"
 actix-web-lab = "0.23.0"

@@ -33,7 +33,7 @@ impl State {
         if let Some(file_meta) = find_file(serde_json::to_value(&message).unwrap()) {
             let file = File {
                 meta: file_meta,
-                path: "some_path.txt".to_string(), // This doesn't really matter
+                path: Some("some_path.txt".to_string()), // This doesn't really matter
             };
             self.files.push(file);
         }
@@ -69,7 +69,7 @@ impl State {
             {
                 let file = File {
                     meta: file_meta,
-                    path: "some_path.txt".to_string(), // This doesn't really matter
+                    path: Some("some_path.txt".to_string()), // This doesn't really matter
                 };
                 self.files.push(file);
             }

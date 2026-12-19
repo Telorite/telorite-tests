@@ -91,7 +91,7 @@ where
     ///
     /// fn handler_tree() -> UpdateHandler<Box<dyn std::error::Error + Send + Sync + 'static>> {
     ///     teloxide::dptree::entry().endpoint(|update: Update, bot: Bot| async move {
-    ///         bot.send_message(update.chat_id().unwrap(), "Hello!").await?;
+    ///         bot.send_message("Hello!").chat_id(update.chat_id().unwrap()).await?;
     ///         Ok(())
     ///     })
     /// }
@@ -306,7 +306,7 @@ where
         let mut updates = self.updates.clone();
         self.insert_updates(&mut updates);
 
-        let api_url = reqwest::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap();
+        let api_url = url::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap();
         let bot = self.bot.clone().set_api_url(api_url);
 
         self.run_updates(bot, updates).await;
@@ -364,7 +364,7 @@ where
     ///
     /// fn handler_tree() -> UpdateHandler<Box<dyn std::error::Error + Send + Sync + 'static>> {
     ///     dialogue::enter::<Update, InMemStorage<State>, State, _>().endpoint(|update: Update, bot: Bot, dialogue: MyDialogue| async move {
-    ///         let message = bot.send_message(update.chat_id().unwrap(), "Hello!").await?;
+    ///         let message = bot.send_message("Hello!").chat_id(update.chat_id().unwrap()).await?;
     ///         dialogue.update(State::NotStart).await?;
     ///         Ok(())
     ///     })

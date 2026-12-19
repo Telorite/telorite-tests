@@ -42,7 +42,7 @@ pub fn find_file(value: Value) -> Option<FileMeta> {
             } else if k == "file_unique_id" {
                 file_unique_id = Some(v.as_str().unwrap().to_string().into());
             } else if k == "file_size" {
-                file_size = Some(v.as_u64().unwrap() as u32);
+                file_size = v.as_u64();
             } else if let Some(found) = find_file(v) {
                 return Some(found);
             }
@@ -52,7 +52,7 @@ pub fn find_file(value: Value) -> Option<FileMeta> {
         return Some(FileMeta {
             id,
             unique_id,
-            size: file_size.unwrap_or(0),
+            size: file_size,
         });
     }
     None

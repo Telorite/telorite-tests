@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder, ResponseError};
+use actix_web::{error::ErrorBadRequest, web, HttpResponse, ResponseError};
 use serde::Deserialize;
 use teloxide::{
     types::{BusinessConnectionId, LinkPreviewOptions, MessageEntity, ParseMode, ReplyMarkup},
@@ -29,7 +29,7 @@ pub struct EditMessageTextBody {
 pub async fn edit_message_text(
     body: web::Json<EditMessageTextBody>,
     state: web::Data<Mutex<State>>,
-) -> impl Responder {
+) -> HttpResponse {
     match (
         body.chat_id.clone(),
         body.message_id,
@@ -75,5 +75,26 @@ pub async fn edit_message_text(
         // No implementation for inline messages yet, so just return success
         (None, None, Some(_)) => make_telegram_result(true),
         _ => ErrorBadRequest("No message_id or inline_message_id were provided").into(),
+    }
+}
+
+pub async fn edit_message_text_multipart(
+    payload: actix_multipart::Multipart,
+    state: web::Data<Mutex<State>>,
+) -> HttpResponse {
+    match super::parse_text_form(
+        payload,
+        &[
+            "text",
+            "parse_mode",
+            "inline_message_id",
+            "business_connection_id",
+        ],
+        &["rich_message"],
+    )
+    .await
+    {
+        Ok(body) => edit_message_text(web::Json(body), state).await,
+        Err(response) => response,
     }
 }

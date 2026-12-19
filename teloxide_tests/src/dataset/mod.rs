@@ -201,6 +201,15 @@ impl MockMe {
             supports_inline_queries: self.supports_inline_queries,
             can_connect_to_business: self.can_connect_to_business,
             has_main_web_app: self.has_main_web_app,
+            active_usernames: None,
+            inline_query_placeholder: None,
+            needs_inline_query_location: false,
+            supports_guest_queries: false,
+            supports_join_request_queries: false,
+            has_topics_enabled: false,
+            allows_users_to_create_topics: false,
+            has_topic_sidebar: false,
+            can_manage_bots: false,
         }
     }
 }
@@ -327,7 +336,7 @@ pub struct MockPhotoSize {
     // FileMeta
     pub file_id: FileId,
     pub file_unique_id: FileUniqueId,
-    pub file_size: u32,
+    pub file_size: u64,
 }
 
 impl MockPhotoSize {
@@ -335,7 +344,7 @@ impl MockPhotoSize {
     pub const HEIGHT: u32 = 51;
     pub const FILE_ID: &'static str = "AgADBAADFak0G88YZAf8OAug7bHyS9x2ZxkABHVfpJywcloRAAGAAQABAg";
     pub const UNIQUE_FILE_ID: &'static str = "file_unique_id";
-    pub const FILE_SIZE: u32 = 1101;
+    pub const FILE_SIZE: u64 = 1101;
 
     /// Creates a new easily changable photo size builder
     ///
@@ -371,7 +380,7 @@ impl MockPhotoSize {
             file: FileMeta {
                 id: self.file_id,
                 unique_id: self.file_unique_id,
-                size: self.file_size,
+                size: Some(self.file_size),
             },
             width: self.width,
             height: self.height,
@@ -392,7 +401,7 @@ pub struct MockVideo {
     // FileMeta
     pub file_id: FileId,
     pub file_unique_id: FileUniqueId,
-    pub file_size: u32,
+    pub file_size: u64,
 }
 
 impl MockVideo {
@@ -401,7 +410,7 @@ impl MockVideo {
     pub const DURATION: Seconds = Seconds::from_seconds(52);
     pub const FILE_ID: &'static str = "BAADAgpAADdawy_JxS72kRvV3cortAg";
     pub const UNIQUE_FILE_ID: &'static str = "unique_file_id";
-    pub const FILE_SIZE: u32 = 10099782;
+    pub const FILE_SIZE: u64 = 10099782;
 
     /// Creates a new easily changable video builder
     ///
@@ -440,6 +449,7 @@ impl MockVideo {
     ///
     pub fn build(self) -> Video {
         Video {
+            qualities: None,
             width: self.width,
             height: self.height,
             duration: self.duration,
@@ -451,7 +461,7 @@ impl MockVideo {
             file: FileMeta {
                 id: self.file_id,
                 unique_id: self.file_unique_id,
-                size: self.file_size,
+                size: Some(self.file_size),
             },
         }
     }

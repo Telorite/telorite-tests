@@ -1,10 +1,12 @@
 [package]
-name = "teloxide_tests_macros"
+name = "telorite-tests-macros"
 version = "0.2.0"
-edition = "2021"
+edition.workspace = true
+rust-version.workspace = true
 
-description = "Proc macros for teloxide_tests"
+description = "Fixture builder proc macros for telorite-tests"
 license = "MIT"
+repository = "https://github.com/Telorite/telorite-tests"
 
 [dependencies]
 syn = "2.0"
@@ -12,4 +14,5 @@ quote = "1.0"
 proc-macro2 = "1.0"
 
 [lib]
+name = "teloxide_tests_macros"
 proc-macro = true

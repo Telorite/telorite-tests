@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use actix_web::{error::ErrorBadRequest, web, Responder};
+use actix_web::{error::ErrorBadRequest, web, HttpResponse};
 use chrono::DateTime;
 use serde::Deserialize;
 use teloxide::types::{
@@ -26,12 +26,12 @@ pub struct SendMessagePollBody {
     pub is_anonymous: Option<bool>,
     pub r#type: Option<PollType>,
     pub allows_multiple_answers: Option<bool>,
-    pub correct_option_id: Option<u8>,
+    pub correct_option_ids: Option<Vec<u8>>,
     pub explanation: Option<String>,
     pub explanation_parse_mode: Option<ParseMode>,
     pub explanation_entities: Option<Vec<MessageEntity>>,
     pub open_period: Option<Seconds>,
-    pub close_date: Option<u16>,
+    pub close_date: Option<i64>,
     pub is_closed: Option<bool>,
     pub disable_notification: Option<bool>,
     pub protect_content: Option<bool>,
@@ -45,7 +45,7 @@ pub async fn send_poll(
     state: web::Data<Mutex<State>>,
     body: web::Json<SendMessagePollBody>,
     me: web::Data<Me>,
-) -> impl Responder {
+) -> HttpResponse {
     let mut lock = state.lock().unwrap();
     let chat = body.chat_id.chat();
     let target_id = chat.id;
@@ -57,31 +57,47 @@ pub async fn send_poll(
 
     message.question = body.question.clone();
     let mut options = vec![];
-    for option in body.options.iter() {
+    for (index, option) in body.options.iter().enumerate() {
         options.push(PollOption {
             text: option.text.clone(),
-            text_entities: None,
+            text_entities: match &option.formatting {
+                Some(teloxide::types::InputPollOptionFormatting::TextEntities(entities)) => {
+                    Some(entities.clone())
+                }
+                _ => None,
+            },
             voter_count: 0,
+            persistent_id: format!("option-{index}"),
+            media: None,
+            added_by_user: None,
+            added_by_chat: None,
+            addition_date: None,
         });
     }
     message.options = options;
-    message.is_anonymous = body.is_anonymous.unwrap_or(false);
+    message.is_anonymous = body.is_anonymous.unwrap_or(true);
     message.poll_type = body.r#type.clone().unwrap_or(PollType::Regular);
     message.allows_multiple_answers = body.allows_multiple_answers.unwrap_or(false);
-    message.correct_option_id = body.correct_option_id;
+    message.correct_option_ids = body.correct_option_ids.clone();
     message.explanation = body.explanation.clone();
     message.explanation_entities = body.explanation_entities.clone();
     message.open_period = body.open_period;
-    message.close_date = DateTime::from_timestamp(body.close_date.unwrap_or(0) as i64, 0);
+    message.close_date = body
+        .close_date
+        .and_then(|timestamp| DateTime::from_timestamp(timestamp, 0));
     message.effect_id = body.message_effect_id.clone();
     message.question_entities = body.question_entities.clone();
 
     if let Some(reply_parameters) = &body.reply_parameters {
         let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
-        check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
+        let Some(reply_message_id) = reply_parameters.message_id else {
+            return ErrorBadRequest("The mock does not implement replies to ephemeral messages")
+                .into();
+        };
+        check_if_message_exists!(lock, reply_chat_id, reply_message_id.0);
         let reply_to_message = lock
             .messages
-            .get_message(reply_chat_id, reply_parameters.message_id.0)
+            .get_message(reply_chat_id, reply_message_id.0)
             .unwrap();
         message.reply_to_message = Some(Box::new(reply_to_message.clone()));
     }
@@ -99,4 +115,31 @@ pub async fn send_poll(
     });
 
     make_telegram_result(message)
+}
+
+pub async fn send_poll_multipart(
+    payload: actix_multipart::Multipart,
+    state: web::Data<Mutex<State>>,
+    me: web::Data<Me>,
+) -> HttpResponse {
+    match super::parse_text_form(
+        payload,
+        &[
+            "question",
+            "question_parse_mode",
+            "type",
+            "explanation",
+            "explanation_parse_mode",
+            "business_connection_id",
+            "message_effect_id",
+            "description",
+            "description_parse_mode",
+        ],
+        &["media", "explanation_media"],
+    )
+    .await
+    {
+        Ok(body) => send_poll(state, web::Json(body), me).await,
+        Err(response) => response,
+    }
 }

@@ -9,7 +9,6 @@ use crate::{
 #[derive(BotCommands, Clone)]
 #[command(rename_rule = "lowercase")]
 pub enum StartCommand {
-    #[command()]
     Start,
     Cancel,
 }
@@ -23,7 +22,8 @@ pub async fn start(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResul
     if user.is_err() {
         db::create_user(msg.chat.id.0).unwrap();
     }
-    bot.send_message(msg.chat.id, text::START)
+    bot.send_message(text::START)
+        .chat_id(msg.chat.id)
         .reply_markup(keyboards::menu_keyboard())
         .await?;
     dialogue.update(State::Start).await?;
@@ -31,8 +31,11 @@ pub async fn start(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResul
 }
 
 pub async fn cancel(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResult {
-    bot.send_message(msg.chat.id, text::CANCELED).await?;
-    bot.send_message(msg.chat.id, text::MENU)
+    bot.send_message(text::CANCELED)
+        .chat_id(msg.chat.id)
+        .await?;
+    bot.send_message(text::MENU)
+        .chat_id(msg.chat.id)
         .reply_markup(keyboards::menu_keyboard())
         .await?;
     dialogue.update(State::Start).await?;
@@ -44,7 +47,8 @@ pub async fn cancel(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResu
 //
 
 async fn send_menu(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResult {
-    bot.send_message(msg.chat.id, text::MENU)
+    bot.send_message(text::MENU)
+        .chat_id(msg.chat.id)
         .reply_markup(menu_keyboard())
         .await?;
     dialogue.update(State::Start).await?;
@@ -54,13 +58,15 @@ async fn send_menu(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResul
 pub async fn profile(bot: Bot, msg: Message) -> HandlerResult {
     let user = db::get_user(msg.chat.id.0).unwrap();
     let all_phrases = db::get_user_phrases(msg.chat.id.0).unwrap();
-    bot.send_message(msg.chat.id, text::profile(user.nickname, &all_phrases))
+    bot.send_message(text::profile(user.nickname, &all_phrases))
+        .chat_id(msg.chat.id)
         .await?;
     Ok(())
 }
 
 pub async fn change_nickname(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResult {
-    bot.send_message(msg.chat.id, text::CHANGE_NICKNAME)
+    bot.send_message(text::CHANGE_NICKNAME)
+        .chat_id(msg.chat.id)
         .reply_markup(KeyboardRemove::new())
         .await?;
     dialogue.update(State::ChangeNickname).await?;
@@ -69,7 +75,8 @@ pub async fn change_nickname(bot: Bot, msg: Message, dialogue: MyDialogue) -> Ha
 
 pub async fn delete_phrase(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResult {
     let user_phrases = db::get_user_phrases(msg.chat.id.0).unwrap();
-    bot.send_message(msg.chat.id, text::delete_phrase(&user_phrases))
+    bot.send_message(text::delete_phrase(&user_phrases))
+        .chat_id(msg.chat.id)
         .reply_markup(KeyboardRemove::new())
         .await?;
     dialogue
@@ -81,7 +88,8 @@ pub async fn delete_phrase(bot: Bot, msg: Message, dialogue: MyDialogue) -> Hand
 }
 
 pub async fn add_phrase(bot: Bot, msg: Message, dialogue: MyDialogue) -> HandlerResult {
-    bot.send_message(msg.chat.id, text::what_is_new_phrase_emoji())
+    bot.send_message(text::what_is_new_phrase_emoji())
+        .chat_id(msg.chat.id)
         .reply_markup(KeyboardRemove::new())
         .await?;
     dialogue.update(State::WhatIsNewPhraseEmoji).await?;
@@ -96,13 +104,15 @@ pub async fn changed_nickname(bot: Bot, msg: Message, dialogue: MyDialogue) -> H
     let text = match msg.text() {
         Some(text) => text,
         None => {
-            bot.send_message(msg.chat.id, text::PLEASE_SEND_TEXT)
+            bot.send_message(text::PLEASE_SEND_TEXT)
+                .chat_id(msg.chat.id)
                 .await?;
             return Ok(());
         }
     };
     db::change_user_nickname(msg.chat.id.0, text.to_string()).unwrap();
-    bot.send_message(msg.chat.id, text::CHANGED_NICKNAME.to_owned() + text)
+    bot.send_message(text::CHANGED_NICKNAME.to_owned() + text)
+        .chat_id(msg.chat.id)
         .await?;
     send_menu(bot, msg, dialogue).await
 }
@@ -121,24 +131,30 @@ pub async fn deleted_phrase(
         Some(text) => match text.trim().parse::<usize>() {
             Ok(number) => number,
             Err(_) => {
-                bot.send_message(msg.chat.id, text::PLEASE_SEND_NUMBER)
+                bot.send_message(text::PLEASE_SEND_NUMBER)
+                    .chat_id(msg.chat.id)
                     .await?;
                 return Ok(());
             }
         },
         None => {
-            bot.send_message(msg.chat.id, text::PLEASE_SEND_TEXT)
+            bot.send_message(text::PLEASE_SEND_TEXT)
+                .chat_id(msg.chat.id)
                 .await?;
             return Ok(());
         }
     };
     if number > phrases.len() {
-        bot.send_message(msg.chat.id, text::NO_SUCH_PHRASE).await?;
+        bot.send_message(text::NO_SUCH_PHRASE)
+            .chat_id(msg.chat.id)
+            .await?;
         return Ok(());
     }
     let phrase = &phrases[number - 1];
     db::delete_phrase(phrase.id).unwrap();
-    bot.send_message(msg.chat.id, text::DELETED_PHRASE).await?;
+    bot.send_message(text::DELETED_PHRASE)
+        .chat_id(msg.chat.id)
+        .await?;
     send_menu(bot, msg, dialogue).await
 }
 
@@ -154,17 +170,20 @@ pub async fn what_is_new_phrase_text(
     let text = match msg.text() {
         Some(text) => text,
         None => {
-            bot.send_message(msg.chat.id, text::PLEASE_SEND_TEXT)
+            bot.send_message(text::PLEASE_SEND_TEXT)
+                .chat_id(msg.chat.id)
                 .await?;
             return Ok(());
         }
     };
     if text.chars().count() > 3 {
-        bot.send_message(msg.chat.id, text::NO_MORE_CHARACTERS)
+        bot.send_message(text::NO_MORE_CHARACTERS)
+            .chat_id(msg.chat.id)
             .await?;
         return Ok(());
     }
-    bot.send_message(msg.chat.id, text::what_is_new_phrase_text(text))
+    bot.send_message(text::what_is_new_phrase_text(text))
+        .chat_id(msg.chat.id)
         .await?;
     dialogue
         .update(State::WhatIsNewPhraseText {
@@ -183,12 +202,14 @@ pub async fn what_is_new_phrase_bot_text(
     let text = match msg.text() {
         Some(text) => text,
         None => {
-            bot.send_message(msg.chat.id, text::PLEASE_SEND_TEXT)
+            bot.send_message(text::PLEASE_SEND_TEXT)
+                .chat_id(msg.chat.id)
                 .await?;
             return Ok(());
         }
     };
-    bot.send_message(msg.chat.id, text::what_is_new_phrase_bot_text(&emoji, text))
+    bot.send_message(text::what_is_new_phrase_bot_text(&emoji, text))
+        .chat_id(msg.chat.id)
         .await?;
     dialogue
         .update(State::WhatIsNewPhraseBotText {
@@ -208,16 +229,15 @@ pub async fn added_phrase(
     let text = match msg.text() {
         Some(text) => text,
         None => {
-            bot.send_message(msg.chat.id, text::PLEASE_SEND_TEXT)
+            bot.send_message(text::PLEASE_SEND_TEXT)
+                .chat_id(msg.chat.id)
                 .await?;
             return Ok(());
         }
     };
-    bot.send_message(
-        msg.chat.id,
-        text::added_phrase(&state_data.0, &state_data.1, text),
-    )
-    .await?;
+    bot.send_message(text::added_phrase(&state_data.0, &state_data.1, text))
+        .chat_id(msg.chat.id)
+        .await?;
     db::create_phrase(msg.chat.id.0, state_data.0, state_data.1, text.to_string()).unwrap();
     send_menu(bot, msg, dialogue).await
 }

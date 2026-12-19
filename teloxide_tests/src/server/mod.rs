@@ -8,6 +8,7 @@ use std::{
 };
 
 use actix_web::{
+    guard,
     web::{self, get, post, scope, Data, ServiceConfig},
     App, HttpResponse, HttpServer, Responder,
 };
@@ -158,10 +159,26 @@ fn set_bot_routes(cfg: &mut ServiceConfig) {
         .route("/SendSticker", post().to(send_sticker))
         .route("/SendChatAction", post().to(send_chat_action))
         .route("/SendDice", post().to(send_dice))
-        .route("/SendPoll", post().to(send_poll))
+        .service(
+            web::resource("/SendPoll")
+                .route(
+                    post()
+                        .guard(guard::fn_guard(is_multipart))
+                        .to(send_poll_multipart),
+                )
+                .route(post().to(send_poll)),
+        )
         .route("/SendMediaGroup", post().to(send_media_group))
         .route("/SendInvoice", post().to(send_invoice))
-        .route("/EditMessageText", post().to(edit_message_text))
+        .service(
+            web::resource("/EditMessageText")
+                .route(
+                    post()
+                        .guard(guard::fn_guard(is_multipart))
+                        .to(edit_message_text_multipart),
+                )
+                .route(post().to(edit_message_text)),
+        )
         .route("/EditMessageCaption", post().to(edit_message_caption))
         .route(
             "/EditMessageReplyMarkup",
@@ -185,4 +202,18 @@ fn set_bot_routes(cfg: &mut ServiceConfig) {
 
 async fn unknown_endpoint(path: web::Path<(String, String)>) -> impl Responder {
     HttpResponse::InternalServerError().message_body(format!("Endpoint \"{}\" is not yet implemented! Please make an issue to https://github.com/LasterAlex/teloxide_tests/issues/new?assignees=&labels=no+endpoint&projects=&template=add-endpoint-template.md&title=", path.1))
+}
+
+fn is_multipart(ctx: &guard::GuardContext<'_>) -> bool {
+    ctx.head()
+        .headers()
+        .get(actix_web::http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value.split(';').next().is_some_and(|media_type| {
+                media_type
+                    .trim()
+                    .eq_ignore_ascii_case("multipart/form-data")
+            })
+        })
 }

@@ -31,7 +31,8 @@ async fn check_if_the_state_is_ok(update: Update) -> bool {
             // This error happens if redis has a state saved for the user, but that state
             // doesn't fit into anything that State has, so it just errors out. Very bad.
             let bot = Bot::from_env();
-            bot.send_message(chat_id, text::SORRY_BOT_UPDATED)
+            bot.send_message(text::SORRY_BOT_UPDATED)
+                .chat_id(chat_id)
                 .await
                 .unwrap();
             dialogue.update(State::default()).await.unwrap();

@@ -11,7 +11,7 @@ use teloxide::{
     dispatching::UpdateHandler,
     prelude::*,
     types::{
-        InputFile, InputMedia, InputMediaAudio, InputMediaDocument, InputMediaPhoto,
+        InputFile, InputMediaAudio, InputMediaDocument, InputMediaGroupItem, InputMediaPhoto,
         InputMediaVideo, UpdateKind,
     },
 };
@@ -121,24 +121,24 @@ async fn example_handler(bot: Bot, msg: Message, album_mutex: AlbumStorage) -> H
             if let Some(audio) = message.audio() {
                 let mut input = InputMediaAudio::new(InputFile::file_id(audio.file.id.clone()));
                 input.caption = caption.clone();
-                media_group.push(InputMedia::Audio(input));
+                media_group.push(InputMediaGroupItem::Audio(input));
             }
             if let Some(document) = message.document() {
                 let mut input =
                     InputMediaDocument::new(InputFile::file_id(document.file.id.clone()));
                 input.caption = caption.clone();
-                media_group.push(InputMedia::Document(input));
+                media_group.push(InputMediaGroupItem::Document(input));
             }
             if let Some(photo) = message.photo() {
                 let mut input =
                     InputMediaPhoto::new(InputFile::file_id(photo.last().unwrap().file.id.clone()));
                 input.caption = caption.clone();
-                media_group.push(InputMedia::Photo(input));
+                media_group.push(InputMediaGroupItem::Photo(input));
             }
             if let Some(video) = message.video() {
                 let mut input = InputMediaVideo::new(InputFile::file_id(video.file.id.clone()));
                 input.caption = caption.clone();
-                media_group.push(InputMedia::Video(input));
+                media_group.push(InputMediaGroupItem::Video(input));
             }
             // Only four message types can be in a media group, we don't need to add anything else
 
@@ -147,13 +147,11 @@ async fn example_handler(bot: Bot, msg: Message, album_mutex: AlbumStorage) -> H
         bot.send_media_group(msg.chat.id, media_group).await?;
     } else {
         // If no media group, just send a text message
-        bot.send_message(
-            msg.chat.id,
-            format!(
-                "Detected {} messages without media group!",
-                album_messages.len(),
-            ),
-        )
+        bot.send_message(format!(
+            "Detected {} messages without media group!",
+            album_messages.len(),
+        ))
+        .chat_id(msg.chat.id)
         .await?;
     }
 

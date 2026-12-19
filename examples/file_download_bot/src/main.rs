@@ -14,16 +14,20 @@ async fn download_document(bot: Bot, message: Message) -> HandlerResult {
         let mut dest = tokio::fs::File::create("test.txt").await?;
 
         // Download the file (its always a dummy, but it works as a check)
-        bot.download_file(&file.path, &mut dest).await?;
+        bot.download_file(file.download_path()?, &mut dest).await?;
 
         // Just a check that the file was downloaded
         assert!(tokio::fs::read_to_string("test.txt").await.is_ok());
 
-        bot.send_message(message.chat.id, "Downloaded!").await?;
+        bot.send_message("Downloaded!")
+            .chat_id(message.chat.id)
+            .await?;
 
         tokio::fs::remove_file("test.txt").await?; // Just a cleanup
     } else {
-        bot.send_message(message.chat.id, "Not a document").await?;
+        bot.send_message("Not a document")
+            .chat_id(message.chat.id)
+            .await?;
     }
     Ok(())
 }

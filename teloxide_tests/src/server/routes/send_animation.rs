@@ -47,10 +47,14 @@ pub async fn send_animation(
 
     if let Some(reply_parameters) = &body.reply_parameters {
         let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
-        check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
+        let Some(reply_message_id) = reply_parameters.message_id else {
+            return ErrorBadRequest("The mock does not implement replies to ephemeral messages")
+                .into();
+        };
+        check_if_message_exists!(lock, reply_chat_id, reply_message_id.0);
         let reply_to_message = lock
             .messages
-            .get_message(reply_chat_id, reply_parameters.message_id.0)
+            .get_message(reply_chat_id, reply_message_id.0)
             .unwrap();
         message.reply_to_message = Some(Box::new(reply_to_message.clone()));
     }
@@ -64,7 +68,7 @@ pub async fn send_animation(
     message.file_name = Some(body.file_name.clone());
     message.file_id = file_id;
     message.file_unique_id = file_unique_id;
-    message.file_size = body.file_data.len() as u32;
+    message.file_size = body.file_data.len() as u64;
     message.duration = body.duration.unwrap_or(Seconds::from_seconds(0));
     message.width = body.width.unwrap_or(100);
     message.height = body.height.unwrap_or(100);
@@ -79,7 +83,7 @@ pub async fn send_animation(
 
     lock.files.push(teloxide::types::File {
         meta: message.animation().unwrap().file.clone(),
-        path: body.file_name.to_owned(),
+        path: Some(body.file_name.to_owned()),
     });
     lock.responses.sent_messages.push(message.clone());
     lock.responses

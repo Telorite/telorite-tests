@@ -82,6 +82,12 @@ macro_rules! MessageCommon {  // Rust was supposed to be used without inheritanc
                     is_from_offline: self.is_from_offline,
                     reply_to_story: self.reply_to_story,
                     sender_boost_count: self.sender_boost_count,
+                    reply_to_checklist_task_id: None,
+                    reply_to_poll_option_id: None,
+                    guest_query_id: None,
+                    guest_bot_caller_user: None,
+                    guest_bot_caller_chat: None,
+                    api_kwargs: Default::default(),
                 }))
             }
         }
@@ -160,7 +166,7 @@ MessageCommon! {
         // FileMeta
         pub file_id: FileId,
         pub file_unique_id: FileUniqueId,
-        pub file_size: u32,
+        pub file_size: u64,
     }
 }
 
@@ -172,7 +178,7 @@ impl MockMessageAnimation {
     pub const DURATION: Seconds = Seconds::from_seconds(60);
     pub const FILE_ID: &'static str = "file_id";
     pub const UNIQUE_FILE_ID: &'static str = "file_unique_id";
-    pub const FILE_SIZE: u32 = 50;
+    pub const FILE_SIZE: u64 = 50;
 
     /// Creates a new easily changable message animation builder
     ///
@@ -222,7 +228,7 @@ impl MockMessageAnimation {
                     file: FileMeta {
                         id: self.file_id,
                         unique_id: self.file_unique_id,
-                        size: self.file_size,
+                        size: Some(self.file_size),
                     },
                     width: self.width,
                     height: self.height,
@@ -251,7 +257,7 @@ MessageCommon! {
         // FileMeta
         pub file_id: FileId,
         pub file_unique_id: FileUniqueId,
-        pub file_size: u32,
+        pub file_size: u64,
     }
 }
 
@@ -259,7 +265,7 @@ impl MockMessageAudio {
     pub const DURATION: Seconds = Seconds::from_seconds(236);
     pub const FILE_ID: &'static str = "CQADAgADbQEAAsnrIUpNoRRNsH7_hAI";
     pub const UNIQUE_FILE_ID: &'static str = "file_unique_id";
-    pub const FILE_SIZE: u32 = 9507774;
+    pub const FILE_SIZE: u64 = 9507774;
 
     /// Creates a new easily changable message audio builder
     ///
@@ -308,7 +314,7 @@ impl MockMessageAudio {
                     file: FileMeta {
                         id: self.file_id,
                         unique_id: self.file_unique_id,
-                        size: self.file_size,
+                        size: Some(self.file_size),
                     },
                     duration: self.duration,
                     performer: self.performer,
@@ -392,14 +398,14 @@ MessageCommon! {
         // FileMeta
         pub file_id: FileId,
         pub file_unique_id: FileUniqueId,
-        pub file_size: u32,
+        pub file_size: u64,
     }
 }
 
 impl MockMessageDocument {
     pub const FILE_ID: &'static str = "BQADAgADpgADy_JxS66XQTBRHFleAg";
     pub const UNIQUE_FILE_ID: &'static str = "file_unique_id";
-    pub const FILE_SIZE: u32 = 21331;
+    pub const FILE_SIZE: u64 = 21331;
 
     /// Creates a new easily changable message document builder
     ///
@@ -444,7 +450,7 @@ impl MockMessageDocument {
                     file: FileMeta {
                         id: self.file_id,
                         unique_id: self.file_unique_id,
-                        size: self.file_size,
+                        size: Some(self.file_size),
                     },
                     thumbnail: self.thumbnail,
                     file_name: self.file_name,
@@ -707,6 +713,7 @@ MessageCommon! {
         pub poll_type: PollType,
         pub allows_multiple_answers: bool,
         pub correct_option_id: Option<u8>,
+    pub correct_option_ids: Option<Vec<u8>>,
         pub explanation: Option<String>,
         pub explanation_entities: Option<Vec<MessageEntity>>,
         pub open_period: Option<Seconds>,
@@ -750,6 +757,7 @@ impl MockMessagePoll {
             None,
             None,
             None,
+            None,
         )
     }
 
@@ -773,9 +781,17 @@ impl MockMessagePoll {
                     is_closed: self.is_closed,
                     total_voter_count: self.total_voter_count,
                     is_anonymous: self.is_anonymous,
-                    poll_type: self.poll_type,
+                    poll_type: self.poll_type.into(),
                     allows_multiple_answers: self.allows_multiple_answers,
                     correct_option_id: self.correct_option_id,
+                    correct_option_ids: self.correct_option_ids,
+                    allows_revoting: false,
+                    members_only: false,
+                    country_codes: None,
+                    explanation_media: None,
+                    description: None,
+                    description_entities: None,
+                    media: None,
                     explanation: self.explanation,
                     explanation_entities: self.explanation_entities,
                     open_period: self.open_period,
@@ -799,7 +815,7 @@ MessageCommon! {
         // File meta
         pub file_id: FileId,
         pub file_unique_id: FileUniqueId,
-        pub file_size: u32,
+        pub file_size: u64,
     }
 }
 
@@ -811,7 +827,7 @@ impl MockMessageSticker {
     };
     pub const FILE_ID: &'static str = "AAbbCCddEEffGGhh1234567890";
     pub const FILE_UNIQUE_ID: &'static str = "file_unique_id";
-    pub const FILE_SIZE: u32 = 12345;
+    pub const FILE_SIZE: u64 = 12345;
 
     /// Creates a new easily changable message sticker builder
     ///
@@ -857,7 +873,7 @@ impl MockMessageSticker {
                     file: FileMeta {
                         id: self.file_id,
                         unique_id: self.file_unique_id,
-                        size: self.file_size,
+                        size: Some(self.file_size),
                     },
                     width: self.width,
                     height: self.height,
@@ -939,7 +955,7 @@ MessageCommon! {
         // File meta
         pub file_id: FileId,
         pub file_unique_id: FileUniqueId,
-        pub file_size: u32,
+        pub file_size: u64,
     }
 }
 
@@ -948,7 +964,7 @@ impl MockMessageVideoNote {
     pub const DURATION: Seconds = Seconds::from_seconds(50);
     pub const FILE_ID: &'static str = "file_id";
     pub const FILE_UNIQUE_ID: &'static str = "file_unique_id";
-    pub const FILE_SIZE: u32 = 50;
+    pub const FILE_SIZE: u64 = 50;
 
     /// Creates a new easily changable message video note builder
     ///
@@ -985,7 +1001,7 @@ impl MockMessageVideoNote {
                     file: FileMeta {
                         id: self.file_id,
                         unique_id: self.file_unique_id,
-                        size: self.file_size,
+                        size: Some(self.file_size),
                     },
                     length: self.length,
                     duration: self.duration,
@@ -1005,7 +1021,7 @@ MessageCommon! {
         // File meta
         pub file_id: FileId,
         pub file_unique_id: FileUniqueId,
-        pub file_size: u32,
+        pub file_size: u64,
     }
 }
 
@@ -1013,7 +1029,7 @@ impl MockMessageVoice {
     pub const DURATION: Seconds = Seconds::from_seconds(1);
     pub const FILE_ID: &'static str = "AwADawAgADADy_JxS2gopIVIIxlhAg";
     pub const FILE_UNIQUE_ID: &'static str = "file_unique_id";
-    pub const FILE_SIZE: u32 = 4321;
+    pub const FILE_SIZE: u64 = 4321;
 
     /// Creates a new easily changable message voice builder
     ///
@@ -1052,7 +1068,7 @@ impl MockMessageVoice {
                     file: FileMeta {
                         id: self.file_id,
                         unique_id: self.file_unique_id,
-                        size: self.file_size,
+                        size: Some(self.file_size),
                     },
                     duration: self.duration,
                     mime_type: self.mime_type,
