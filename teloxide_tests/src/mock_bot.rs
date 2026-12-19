@@ -29,6 +29,8 @@ use crate::{
 
 const DEFAULT_STACK_SIZE: usize = 8 * 1024 * 1024;
 
+type HandlerFactory<E> = dyn Fn(Bot) -> Arc<dyn ErrorHandler<E> + Send + Sync> + Send + Sync;
+
 /// A mocked bot that sends requests to the fake server
 /// Please check the [`new`] function docs and [github examples](https://github.com/LasterAlex/teloxide_tests/tree/master/examples) for more information.
 ///
@@ -37,8 +39,6 @@ const DEFAULT_STACK_SIZE: usize = 8 * 1024 * 1024;
 /// `MockBot<Box<dyn std::error::Error + Send + Sync>, teloxide_tests::mock_bot::DistributionKey>`
 ///
 /// [`new`]: crate::MockBot::new
-type HandlerFactory<E> = dyn Fn(Bot) -> Arc<dyn ErrorHandler<E> + Send + Sync> + Send + Sync;
-
 pub struct MockBot<Err, Key> {
     /// The bot with a fake server url
     pub bot: Bot,
@@ -257,8 +257,10 @@ where
         let deps = self.dependencies.clone();
         let stack_size = self.stack_size;
         let distribution_f = self.distribution_f.clone();
-        let error_handler = self.error_handler_factory.as_ref()
-            .map_or_else(|| self.error_handler.clone(), |factory| factory(bot.clone()));
+        let error_handler = self.error_handler_factory.as_ref().map_or_else(
+            || self.error_handler.clone(),
+            |factory| factory(bot.clone()),
+        );
         let cancel = tokio_util::sync::CancellationToken::new();
         let _cancel_on_drop = cancel.clone().drop_guard();
 
@@ -453,7 +455,9 @@ where
     where
         S: Send + 'static + Clone,
     {
-        self.read_state().await.expect("Failed to read mock dialogue state")
+        self.read_state()
+            .await
+            .expect("Failed to read mock dialogue state")
     }
 
     /// Reads the dialogue state without treating read errors as absent rows.
@@ -468,16 +472,25 @@ where
         let chat_id = first
             .chat_id()
             .or_else(|| {
-                serde_json::to_value(first).ok().and_then(find_chat_id).map(ChatId)
+                serde_json::to_value(first)
+                    .ok()
+                    .and_then(find_chat_id)
+                    .map(ChatId)
             })
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Update has no chat id"))?;
+            .ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "Update has no chat id")
+            })?;
         let (in_mem_storage, erased_storage) = self.get_potential_storages();
         if let Some(storage) = in_mem_storage {
             Ok((*storage).clone().get_dialogue(chat_id).await?)
         } else if let Some(storage) = erased_storage {
             (*storage).clone().get_dialogue(chat_id).await
         } else {
-            Err(std::io::Error::new(std::io::ErrorKind::NotFound, "No dialogue storage dependency").into())
+            Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "No dialogue storage dependency",
+            )
+            .into())
         }
     }
 

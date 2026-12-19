@@ -84,7 +84,10 @@ impl ServerManager {
 
     pub(crate) async fn stop(mut self) -> Result<(), JoinError> {
         self.cancel_token.cancel();
-        self.server.take().expect("server task not stopped yet").await
+        self.server
+            .take()
+            .expect("server task not stopped yet")
+            .await
     }
 }
 

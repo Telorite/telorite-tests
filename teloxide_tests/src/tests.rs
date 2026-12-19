@@ -598,7 +598,10 @@ async fn test_error_handler() {
     let error_handler = Arc::new(MyErrorHandler::new());
     let errors = error_handler.errors.clone();
     bot.error_handler_with_bot(move |bot| {
-        Arc::new(MyErrorHandler { bot: Some(bot), errors: errors.clone() })
+        Arc::new(MyErrorHandler {
+            bot: Some(bot),
+            errors: errors.clone(),
+        })
     });
 
     bot.dispatch_and_check_last_text("Error detected!").await;
@@ -1281,7 +1284,10 @@ mod upstream_audit {
     impl Storage<DialogueState> for FailingReadStorage {
         type Error = io::Error;
 
-        fn remove_dialogue(self: Arc<Self>, _: ChatId) -> BoxFuture<'static, Result<(), io::Error>> {
+        fn remove_dialogue(
+            self: Arc<Self>,
+            _: ChatId,
+        ) -> BoxFuture<'static, Result<(), io::Error>> {
             Box::pin(async { Ok(()) })
         }
 
@@ -1315,9 +1321,17 @@ mod upstream_audit {
 
         mock.dependencies(deps![Arc::new(FailingReadStorage).erase()]);
         let error = mock.read_state::<DialogueState>().await.unwrap_err();
-        assert_eq!(error.downcast_ref::<io::Error>().unwrap().kind(), io::ErrorKind::Other);
-        let res = AssertUnwindSafe(mock.assert_state(DialogueState::Start)).catch_unwind().await;
-        assert!(res.is_err(), "default-state assertion silently masked a failed read");
+        assert_eq!(
+            error.downcast_ref::<io::Error>().unwrap().kind(),
+            io::ErrorKind::Other
+        );
+        let res = AssertUnwindSafe(mock.assert_state(DialogueState::Start))
+            .catch_unwind()
+            .await;
+        assert!(
+            res.is_err(),
+            "default-state assertion silently masked a failed read"
+        );
     }
 
     #[tokio::test]
@@ -1332,11 +1346,14 @@ mod upstream_audit {
                 .build();
             state.lock().unwrap().add_message(&mut msg);
         }
-        let server = ServerManager::start(MockMe::new().build(), state.clone()).await.unwrap();
-        let bot = Bot::new("mock-fixture:token").set_api_url(
-            url::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap(),
-        );
-        let edited = bot.edit_message_text(ChatId(8), MessageId(99), "edited second").await;
+        let server = ServerManager::start(MockMe::new().build(), state.clone())
+            .await
+            .unwrap();
+        let bot = Bot::new("mock-fixture:token")
+            .set_api_url(url::Url::parse(&format!("http://127.0.0.1:{}", server.port)).unwrap());
+        let edited = bot
+            .edit_message_text(ChatId(8), MessageId(99), "edited second")
+            .await;
         server.stop().await.unwrap();
         let messages = &state.lock().unwrap().messages.messages;
         assert_eq!(
@@ -1345,7 +1362,9 @@ mod upstream_audit {
             "edit must not target first chat"
         );
         assert_eq!(messages.len(), 2);
-        assert!(messages.iter().any(|m| m.chat.id == ChatId(7) && m.text() == Some("first chat")));
+        assert!(messages
+            .iter()
+            .any(|m| m.chat.id == ChatId(7) && m.text() == Some("first chat")));
     }
 
     #[tokio::test]
@@ -1369,8 +1388,11 @@ mod upstream_audit {
             move |bot: Bot, msg: Message| {
                 let bytes = bytes.clone();
                 async move {
-                    bot.send_document(msg.chat.id, InputFile::memory(bytes).file_name("sample.png"))
-                        .await?;
+                    bot.send_document(
+                        msg.chat.id,
+                        InputFile::memory(bytes).file_name("sample.png"),
+                    )
+                    .await?;
                     Result::<(), BoxError>::Ok(())
                 }
             }
@@ -1379,8 +1401,10 @@ mod upstream_audit {
         mock.dispatch().await;
         let result = mock.get_responses();
         let sent = result.sent_messages_document.last().unwrap();
-        assert_eq!(sent.message.document().unwrap().file.size, bytes.len() as u32);
+        assert_eq!(
+            sent.message.document().unwrap().file.size,
+            bytes.len() as u32
+        );
         assert_eq!(sent.bot_request.file_data, bytes);
     }
-
 }

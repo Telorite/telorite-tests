@@ -37,7 +37,10 @@ pub async fn copy_message(
     let mut lock = state.lock().unwrap();
     let chat = body.chat_id.chat();
     check_if_message_exists!(lock, body.from_chat_id.chat().id, body.message_id);
-    let mut message = lock.messages.get_message(body.from_chat_id.chat().id, body.message_id).unwrap();
+    let mut message = lock
+        .messages
+        .get_message(body.from_chat_id.chat().id, body.message_id)
+        .unwrap();
     message.chat = chat;
     message.from = Some(me.user.clone());
 

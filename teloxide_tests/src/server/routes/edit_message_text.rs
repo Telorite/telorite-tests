@@ -48,10 +48,15 @@ pub async fn edit_message_text(
                 return BotApiError::new(ApiError::MessageNotModified).error_response();
             }
 
-            lock.messages
-                .edit_message_field(chat_id.chat().id, message_id, "text", body.text.clone());
             lock.messages.edit_message_field(
-                chat_id.chat().id, message_id,
+                chat_id.chat().id,
+                message_id,
+                "text",
+                body.text.clone(),
+            );
+            lock.messages.edit_message_field(
+                chat_id.chat().id,
+                message_id,
                 "entities",
                 body.entities.clone().unwrap_or(vec![]),
             );

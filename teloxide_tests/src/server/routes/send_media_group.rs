@@ -36,12 +36,13 @@ pub async fn send_media_group(
         return ErrorBadRequest("Too few media items").into();
     }
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
     let protect_content = body.protect_content;
     let message_effect_id = body.message_effect_id.clone();
     let business_connection_id = body.business_connection_id.clone();
     let mut reply_to_message = None;
     if let Some(reply_parameters) = &body.reply_parameters {
-        let reply_chat_id = super::reply_chat_id(reply_parameters, chat.id);
+        let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
         check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
         // All of messages in the media group are replying to the same message
         reply_to_message = Some(Box::new(
@@ -220,9 +221,7 @@ impl SendMediaGroupBody {
             let file_data;
             if raw_media_string.starts_with("attach://") {
                 let raw_name = raw_media_string.strip_prefix("attach://").unwrap();
-                let attachment = attachments
-                    .get(raw_name)
-                    .expect("No attachment was found!");
+                let attachment = attachments.get(raw_name).expect("No attachment was found!");
                 file_name = Some(attachment.file_name.clone());
                 file_data = attachment.file_data.clone();
             } else {

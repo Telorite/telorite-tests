@@ -35,15 +35,21 @@ pub async fn edit_message_caption(
         (Some(chat_id), Some(message_id), None) => {
             let mut lock = state.lock().unwrap();
             check_if_message_exists!(lock, chat_id.chat().id, message_id);
-            lock.messages
-                .edit_message_field(chat_id.chat().id, message_id, "caption", body.caption.clone());
             lock.messages.edit_message_field(
-                chat_id.chat().id, message_id,
+                chat_id.chat().id,
+                message_id,
+                "caption",
+                body.caption.clone(),
+            );
+            lock.messages.edit_message_field(
+                chat_id.chat().id,
+                message_id,
                 "caption_entities",
                 body.caption_entities.clone().unwrap_or_default(),
             );
             lock.messages.edit_message_field(
-                chat_id.chat().id, message_id,
+                chat_id.chat().id,
+                message_id,
                 "show_caption_above_media",
                 body.show_caption_above_media.unwrap_or(false),
             );

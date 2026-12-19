@@ -48,6 +48,7 @@ pub async fn send_poll(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessagePoll::new().chat(chat);
     message.from = Some(me.user.clone());
@@ -76,7 +77,7 @@ pub async fn send_poll(
     message.question_entities = body.question_entities.clone();
 
     if let Some(reply_parameters) = &body.reply_parameters {
-        let reply_chat_id = super::reply_chat_id(reply_parameters, chat.id);
+        let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
         check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
         let reply_to_message = lock
             .messages

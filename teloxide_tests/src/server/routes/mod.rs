@@ -169,7 +169,6 @@ impl FileType {
 }
 
 pub struct Attachment {
-    pub raw_name: String,
     pub file_name: String,
     pub file_data: Vec<u8>,
 }
@@ -248,7 +247,13 @@ pub async fn get_raw_multipart_fields(
             data.extend_from_slice(&chunk.unwrap());
         }
         if let Some(file_name) = file_name {
-            attachments.insert(name.clone(), Attachment { raw_name: name, file_name, file_data: data });
+            attachments.insert(
+                name,
+                Attachment {
+                    file_name,
+                    file_data: data,
+                },
+            );
         } else {
             fields.insert(name, from_utf8(&data).unwrap().to_owned());
         }
@@ -268,7 +273,6 @@ where
         .to_string(),
     )
 }
-
 
 fn reply_chat_id(
     parameters: &teloxide::types::ReplyParameters,

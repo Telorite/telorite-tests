@@ -27,16 +27,17 @@ pub async fn send_video_note(
     let (fields, attachments) = get_raw_multipart_fields(&mut payload).await;
     let mut lock = state.lock().unwrap();
     let body =
-        SendMessageVideoNoteBody::serialize_raw_fields(&fields, &attachments, FileType::Voice)
+        SendMessageVideoNoteBody::serialize_raw_fields(&fields, &attachments, FileType::VideoNote)
             .unwrap();
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
 
     let mut message = MockMessageVideoNote::new().chat(chat.clone());
     message.from = Some(me.user.clone());
     message.has_protected_content = body.protect_content.unwrap_or(false);
 
     if let Some(reply_parameters) = &body.reply_parameters {
-        let reply_chat_id = super::reply_chat_id(reply_parameters, chat.id);
+        let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
         check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
         let reply_to_message = lock
             .messages

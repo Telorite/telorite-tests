@@ -21,7 +21,10 @@ pub async fn delete_message(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
     check_if_message_exists!(lock, body.chat_id.chat().id, body.message_id);
-    let deleted_message = lock.messages.delete_message(body.chat_id.chat().id, body.message_id).unwrap();
+    let deleted_message = lock
+        .messages
+        .delete_message(body.chat_id.chat().id, body.message_id)
+        .unwrap();
     lock.responses.deleted_messages.push(DeletedMessage {
         message: deleted_message.clone(),
         bot_request: body.into_inner(),

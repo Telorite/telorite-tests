@@ -30,13 +30,14 @@ pub async fn send_dice(
 ) -> impl Responder {
     let mut lock = state.lock().unwrap();
     let chat = body.chat_id.chat();
+    let target_id = chat.id;
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessageDice::new().chat(chat);
     message.emoji = body.emoji.clone().unwrap_or(MockMessageDice::EMOJI);
     // Random from 1 to 5 because it fits all the emoji
     message.value = (1 + rand::random::<u8>() % 5) as u8;
     if let Some(reply_parameters) = &body.reply_parameters {
-        let reply_chat_id = super::reply_chat_id(reply_parameters, chat.id);
+        let reply_chat_id = super::reply_chat_id(reply_parameters, target_id);
         check_if_message_exists!(lock, reply_chat_id, reply_parameters.message_id.0);
     }
 

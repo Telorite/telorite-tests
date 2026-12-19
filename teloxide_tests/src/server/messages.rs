@@ -15,9 +15,12 @@ impl Messages {
     }
 
     pub fn edit_message(&mut self, message: Message) -> Option<Message> {
-        self.messages.iter().find(|m| m.chat.id == message.chat.id && m.id == message.id)?; // Find the message (return None if not found)
+        self.messages
+            .iter()
+            .find(|m| m.chat.id == message.chat.id && m.id == message.id)?; // Find the message (return None if not found)
 
-        self.messages.retain(|m| m.chat.id != message.chat.id || m.id != message.id); // Remove the old message
+        self.messages
+            .retain(|m| m.chat.id != message.chat.id || m.id != message.id); // Remove the old message
         self.messages.push(message.clone()); // Add the new message
         Some(message) // Profit!
     }
@@ -32,14 +35,18 @@ impl Messages {
     where
         T: Serialize,
     {
-        let message = self.messages.iter().find(|m| m.chat.id == chat_id && m.id.0 == message_id)?; // Find the message
-                                                                            // (return None if not found)
+        let message = self
+            .messages
+            .iter()
+            .find(|m| m.chat.id == chat_id && m.id.0 == message_id)?; // Find the message
+                                                                      // (return None if not found)
 
         let mut json = serde_json::to_value(message).ok()?; // Convert the message to JSON
         json[field] = serde_json::to_value(value).ok()?; // Edit the field
         let new_message: Message = serde_json::from_value(json).ok()?; // Convert back to Message
 
-        self.messages.retain(|m| m.chat.id != chat_id || m.id.0 != message_id); // Remove the old message
+        self.messages
+            .retain(|m| m.chat.id != chat_id || m.id.0 != message_id); // Remove the old message
         self.messages.push(new_message.clone()); // Add the new message
         Some(new_message) // Profit!
     }
@@ -70,7 +77,10 @@ impl Messages {
     }
 
     pub fn get_message(&self, chat_id: ChatId, message_id: i32) -> Option<Message> {
-        self.messages.iter().find(|m| m.chat.id == chat_id && m.id.0 == message_id).cloned()
+        self.messages
+            .iter()
+            .find(|m| m.chat.id == chat_id && m.id.0 == message_id)
+            .cloned()
     }
 
     pub fn delete_message(&mut self, chat_id: ChatId, message_id: i32) -> Option<Message> {
@@ -79,7 +89,8 @@ impl Messages {
             .iter()
             .find(|m| m.chat.id == chat_id && m.id.0 == message_id)
             .cloned()?;
-        self.messages.retain(|m| m.chat.id != chat_id || m.id.0 != message_id);
+        self.messages
+            .retain(|m| m.chat.id != chat_id || m.id.0 != message_id);
         Some(message)
     }
 
@@ -91,7 +102,8 @@ impl Messages {
             .filter(|m| m.chat.id == chat_id && message_ids.contains(&m.id.0))
             .cloned()
             .collect();
-        self.messages.retain(|m| m.chat.id != chat_id || !message_ids.contains(&m.id.0));
+        self.messages
+            .retain(|m| m.chat.id != chat_id || !message_ids.contains(&m.id.0));
         deleted
     }
 }
@@ -148,7 +160,9 @@ mod tests {
                 .id(1)
                 .build(),
         );
-        let message = messages.get_message(ChatId(MockPrivateChat::ID), 1).unwrap();
+        let message = messages
+            .get_message(MockPrivateChat::new().build().id, 1)
+            .unwrap();
         assert_eq!(message.text().unwrap(), "321");
         assert_eq!(message.edit_date().unwrap(), &date);
     }
@@ -163,8 +177,15 @@ mod tests {
                 .id(1)
                 .build(),
         );
-        messages.edit_message_field(ChatId(MockPrivateChat::ID), 1, "text", "1234");
-        assert_eq!(messages.get_message(ChatId(MockPrivateChat::ID), 1).unwrap().text().unwrap(), "1234");
+        messages.edit_message_field(MockPrivateChat::new().build().id, 1, "text", "1234");
+        assert_eq!(
+            messages
+                .get_message(MockPrivateChat::new().build().id, 1)
+                .unwrap()
+                .text()
+                .unwrap(),
+            "1234"
+        );
     }
 
     #[test]
@@ -177,7 +198,14 @@ mod tests {
                 .id(1)
                 .build(),
         );
-        assert_eq!(messages.get_message(ChatId(MockPrivateChat::ID), 1).unwrap().text().unwrap(), "123");
+        assert_eq!(
+            messages
+                .get_message(MockPrivateChat::new().build().id, 1)
+                .unwrap()
+                .text()
+                .unwrap(),
+            "123"
+        );
     }
 
     #[test]
@@ -190,8 +218,11 @@ mod tests {
                 .id(1)
                 .build(),
         );
-        messages.delete_message(ChatId(MockPrivateChat::ID), 1);
-        assert_eq!(messages.get_message(ChatId(MockPrivateChat::ID), 1), None);
+        messages.delete_message(MockPrivateChat::new().build().id, 1);
+        assert_eq!(
+            messages.get_message(MockPrivateChat::new().build().id, 1),
+            None
+        );
     }
 
     #[test]
@@ -207,17 +238,29 @@ mod tests {
             );
         }
 
-        let deleted = messages.delete_messages(ChatId(MockPrivateChat::ID), &[2, 3]);
+        let deleted = messages.delete_messages(MockPrivateChat::new().build().id, &[2, 3]);
 
         assert_eq!(deleted.len(), 2);
         assert_eq!(deleted[0].id, MessageId(2));
         assert_eq!(deleted[1].id, MessageId(3));
 
-        assert!(messages.get_message(ChatId(MockPrivateChat::ID), 1).is_some());
-        assert_eq!(messages.get_message(ChatId(MockPrivateChat::ID), 2), None);
-        assert_eq!(messages.get_message(ChatId(MockPrivateChat::ID), 3), None);
-        assert!(messages.get_message(ChatId(MockPrivateChat::ID), 4).is_some());
-        assert!(messages.get_message(ChatId(MockPrivateChat::ID), 5).is_some());
+        assert!(messages
+            .get_message(MockPrivateChat::new().build().id, 1)
+            .is_some());
+        assert_eq!(
+            messages.get_message(MockPrivateChat::new().build().id, 2),
+            None
+        );
+        assert_eq!(
+            messages.get_message(MockPrivateChat::new().build().id, 3),
+            None
+        );
+        assert!(messages
+            .get_message(MockPrivateChat::new().build().id, 4)
+            .is_some());
+        assert!(messages
+            .get_message(MockPrivateChat::new().build().id, 5)
+            .is_some());
     }
 
     #[test]
@@ -231,14 +274,15 @@ mod tests {
                 .build(),
         );
         messages.edit_message_reply_markup(
-            ChatId(MockPrivateChat::ID), 1,
+            MockPrivateChat::new().build().id,
+            1,
             Some(ReplyMarkup::InlineKeyboard(InlineKeyboardMarkup::new(
                 vec![vec![InlineKeyboardButton::callback("123", "123")]],
             ))),
         );
         assert_eq!(
             messages
-                .get_message(ChatId(MockPrivateChat::ID), 1)
+                .get_message(MockPrivateChat::new().build().id, 1)
                 .unwrap()
                 .reply_markup()
                 .unwrap()
