@@ -39,6 +39,11 @@ pub async fn send_location(
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessageLocation::new().chat(chat).latitude(body.latitude).longitude(body.longitude);
     message.from = Some(me.user.clone());
+    message.thread_id = match super::mock_thread_id(body.message_thread_id) {
+        Ok(thread_id) => thread_id,
+        Err(error) => return error.into_response(),
+    };
+    message.is_topic_message = message.thread_id.is_some();
     message.horizontal_accuracy = body.horizontal_accuracy;
     message.live_period = body.live_period;
     message.heading = body.heading;
@@ -53,7 +58,7 @@ pub async fn send_location(
         body.reply_parameters.as_ref(),
     ) {
         Ok(reply) => reply,
-        Err(response) => return response,
+        Err(error) => return error.into_response(),
     };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);

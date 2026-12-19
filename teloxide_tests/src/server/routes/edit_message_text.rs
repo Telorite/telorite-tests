@@ -95,6 +95,6 @@ pub async fn edit_message_text_multipart(
     .await
     {
         Ok(body) => edit_message_text(web::Json(body), state).await,
-        Err(response) => response,
+        Err(error) => error.into_response(),
     }
 }

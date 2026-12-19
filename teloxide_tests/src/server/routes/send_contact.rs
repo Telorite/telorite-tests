@@ -34,6 +34,11 @@ pub async fn send_contact(
     let mut message = // Creates the message, which will be mutated to fit the needed shape
         MockMessageContact::new().chat(chat);
     message.from = Some(me.user.clone());
+    message.thread_id = match super::mock_thread_id(body.message_thread_id) {
+        Ok(thread_id) => thread_id,
+        Err(error) => return error.into_response(),
+    };
+    message.is_topic_message = message.thread_id.is_some();
     message.phone_number = body.phone_number.clone();
     message.first_name = body.first_name.clone();
     message.last_name = body.last_name.clone();
@@ -48,7 +53,7 @@ pub async fn send_contact(
         body.reply_parameters.as_ref(),
     ) {
         Ok(reply) => reply,
-        Err(response) => return response,
+        Err(error) => return error.into_response(),
     };
     if let Some(ReplyMarkup::InlineKeyboard(markup)) = body.reply_markup.clone() {
         message.reply_markup = Some(markup);
