@@ -1263,3 +1263,65 @@ async fn test_edited_message() {
     let forwarded_message = &responses.forwarded_messages[0].message;
     assert_eq!(forwarded_message.text(), Some("/forwardmessage second"));
 }
+
+mod upstream_audit {
+    use std::{io, panic::AssertUnwindSafe};
+
+    use futures_util::FutureExt;
+
+    use super::*;
+
+    type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+    #[derive(Debug, Default, PartialEq, Clone)]
+    enum DialogueState {
+        #[default]
+        Start,
+        Present,
+    }
+
+    struct FailingReadStorage;
+
+    impl Storage<DialogueState> for FailingReadStorage {
+        type Error = io::Error;
+
+        fn remove_dialogue(self: Arc<Self>, _: ChatId) -> BoxFuture<'static, Result<(), io::Error>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn update_dialogue(
+            self: Arc<Self>,
+            _: ChatId,
+            _: DialogueState,
+        ) -> BoxFuture<'static, Result<(), io::Error>> {
+            Box::pin(async { Ok(()) })
+        }
+
+        fn get_dialogue(
+            self: Arc<Self>,
+            _: ChatId,
+        ) -> BoxFuture<'static, Result<Option<DialogueState>, io::Error>> {
+            Box::pin(async { Err(io::Error::other("synthetic read failure")) })
+        }
+    }
+
+    fn noop() -> UpdateHandler<BoxError> {
+        dptree::entry().endpoint(|| async { Ok(()) })
+    }
+
+    #[tokio::test]
+    async fn storage_absent_and_failed_read_must_not_look_identical() {
+        let mut mock = MockBot::new(MockMessageText::new(), noop());
+        mock.dependencies(deps![InMemStorage::<DialogueState>::new()]);
+        assert_eq!(mock.try_get_state::<DialogueState>().await, None);
+        mock.set_state(DialogueState::Present).await;
+        assert_eq!(mock.try_get_state().await, Some(DialogueState::Present));
+
+        mock.dependencies(deps![Arc::new(FailingReadStorage).erase()]);
+        let error = mock.read_state::<DialogueState>().await.unwrap_err();
+        assert_eq!(error.downcast_ref::<io::Error>().unwrap().kind(), io::ErrorKind::Other);
+        let res = AssertUnwindSafe(mock.assert_state(DialogueState::Start)).catch_unwind().await;
+        assert!(res.is_err(), "default-state assertion silently masked a failed read");
+    }
+
+}

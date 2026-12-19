@@ -4,11 +4,9 @@ use std::{
     fmt::Debug,
     hash::Hash,
     mem::discriminant,
-    panic,
     sync::{atomic::AtomicI32, Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use gag::Gag;
 use lazy_static::lazy_static;
 use teloxide::{
     dispatching::{
@@ -317,45 +315,13 @@ where
         self.state.lock().unwrap().responses.clone()
     }
 
-    async fn get_potential_storages<S>(
+    fn get_potential_storages<S: Send + 'static>(
         &self,
     ) -> (
         Option<Arc<Arc<InMemStorage<S>>>>,
         Option<Arc<Arc<ErasedStorage<S>>>>,
-    )
-    where
-        S: Send + 'static + Clone,
-    {
-        let default_panic = panic::take_hook();
-        let in_mem_storage: Option<Arc<Arc<InMemStorage<S>>>>;
-        let erased_storage: Option<Arc<Arc<ErasedStorage<S>>>>;
-        // No trace storage cuz who uses it
-        let dependencies = Arc::new(self.dependencies.clone());
-        // Get dependencies into Arc cuz otherwise it complaints about &self being moved
-
-        panic::set_hook(Box::new(|_| {
-            // Do nothing to ignore the panic
-        }));
-        let print_gag = Gag::stderr().unwrap(); // Otherwise the panic will be printed
-        in_mem_storage = std::thread::spawn(move || {
-            // Try to convert one of dptrees fields into an InMemStorage
-            dependencies.get()
-        })
-        .join()
-        .ok();
-
-        let dependencies = Arc::new(self.dependencies.clone());
-        // Dependencies were moved to a prev. thread, so create a new one
-        erased_storage = std::thread::spawn(move || {
-            // The same for ErasedStorage
-            dependencies.get()
-        })
-        .join()
-        .ok();
-
-        panic::set_hook(default_panic); // Restore the default panic hook
-        drop(print_gag);
-        (in_mem_storage, erased_storage)
+    ) {
+        (self.dependencies.try_get(), self.dependencies.try_get())
     }
 
     /// Sets the state of the dialogue, if the storage exists in dependencies
@@ -425,7 +391,7 @@ where
     where
         S: Send + 'static + Clone,
     {
-        let (in_mem_storage, erased_storage) = self.get_potential_storages().await;
+        let (in_mem_storage, erased_storage) = self.get_potential_storages();
         let first_update = self.updates.first().expect("No updates were detected!");
         let chat_id = match first_update.chat_id() {
             Some(chat_id) => chat_id,
@@ -478,43 +444,37 @@ where
         self.try_get_state().await.unwrap_or(S::default())
     }
 
-    /// Same as [`get_state`], but returns None if the state is None, instead of the default
-    ///
-    /// [`get_state`]: crate::MockBot::get_state
+    /// Same as [`get_state`](Self::get_state), but returns `None` if no
+    /// dialogue is stored. Panics on a setup or storage error.
     pub async fn try_get_state<S>(&self) -> Option<S>
     where
         S: Send + 'static + Clone,
     {
-        let (in_mem_storage, erased_storage) = self.get_potential_storages().await;
-        let first_update = self.updates.first().expect("No updates were detected!");
-        let chat_id = match first_update.chat_id() {
-            Some(chat_id) => chat_id,
-            None => match find_chat_id(serde_json::to_value(first_update).unwrap()) {
-                Some(id) => ChatId(id),
-                None => {
-                    panic!("No chat id was detected!");
-                }
-            },
-        };
+        self.read_state().await.expect("Failed to read mock dialogue state")
+    }
+
+    /// Reads the dialogue state without treating read errors as absent rows.
+    /// The error is the original storage error when the read reaches storage.
+    pub async fn read_state<S>(&self) -> Result<Option<S>, Box<dyn std::error::Error + Send + Sync>>
+    where
+        S: Send + 'static + Clone,
+    {
+        let first = self.updates.first().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "No updates were detected")
+        })?;
+        let chat_id = first
+            .chat_id()
+            .or_else(|| {
+                serde_json::to_value(first).ok().and_then(find_chat_id).map(ChatId)
+            })
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "Update has no chat id"))?;
+        let (in_mem_storage, erased_storage) = self.get_potential_storages();
         if let Some(storage) = in_mem_storage {
-            // If memory storage exists
-            (*storage)
-                .clone()
-                .get_dialogue(chat_id)
-                .await
-                .ok()
-                .flatten()
+            Ok((*storage).clone().get_dialogue(chat_id).await?)
         } else if let Some(storage) = erased_storage {
-            // If erased storage exists
-            (*storage)
-                .clone()
-                .get_dialogue(chat_id)
-                .await
-                .ok()
-                .flatten()
+            (*storage).clone().get_dialogue(chat_id).await
         } else {
-            log::error!("No storage was detected! Did you add it to bot.dependencies(deps![get_bot_storage().await]); ? Did you specify the type ::<State> ?");
-            panic!("No storage was detected! Did you add it to bot.dependencies(deps![get_bot_storage().await]); ? Did you specify the type ::<State> ?");
+            Err(std::io::Error::new(std::io::ErrorKind::NotFound, "No dialogue storage dependency").into())
         }
     }
 
