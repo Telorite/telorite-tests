@@ -3333,7 +3333,7 @@ checksum = "20f34339676cdcab560c9a82300c4c2581f68b9369aedf0fae86f2ff9565ff3e"
 [[package]]
 name = "telorite"
 version = "0.21.0-rc.3"
-source = "git+https://github.com/Telorite/telorite?rev=d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe#d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe"
+source = "git+https://github.com/Telorite/telorite?rev=0272606553f16e9ac9f84bf8101f1c8b8b0c5145#0272606553f16e9ac9f84bf8101f1c8b8b0c5145"
 dependencies = [
  "either",
  "futures",
@@ -3356,7 +3356,7 @@ dependencies = [
 [[package]]
 name = "telorite-core"
 version = "0.17.0-rc.4"
-source = "git+https://github.com/Telorite/telorite?rev=d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe#d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe"
+source = "git+https://github.com/Telorite/telorite?rev=0272606553f16e9ac9f84bf8101f1c8b8b0c5145#0272606553f16e9ac9f84bf8101f1c8b8b0c5145"
 dependencies = [
  "bitflags",
  "bytes",
@@ -3394,7 +3394,7 @@ checksum = "7ff7d9952e4710756ca5c09d718105e5de5bac68e12b099d1b83a406d532a4fd"
 [[package]]
 name = "telorite-macros"
 version = "0.11.2-rc.2"
-source = "git+https://github.com/Telorite/telorite?rev=d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe#d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe"
+source = "git+https://github.com/Telorite/telorite?rev=0272606553f16e9ac9f84bf8101f1c8b8b0c5145#0272606553f16e9ac9f84bf8101f1c8b8b0c5145"
 dependencies = [
  "heck",
  "proc-macro-crate",
@@ -3406,7 +3406,7 @@ dependencies = [
 [[package]]
 name = "telorite-renderer"
 version = "0.1.0"
-source = "git+https://github.com/Telorite/telorite?rev=d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe#d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe"
+source = "git+https://github.com/Telorite/telorite?rev=0272606553f16e9ac9f84bf8101f1c8b8b0c5145#0272606553f16e9ac9f84bf8101f1c8b8b0c5145"
 dependencies = [
  "telorite-core",
  "telorite-url",
@@ -3415,7 +3415,7 @@ dependencies = [
 [[package]]
 name = "telorite-storage"
 version = "0.1.0"
-source = "git+https://github.com/Telorite/telorite?rev=d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe#d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe"
+source = "git+https://github.com/Telorite/telorite?rev=0272606553f16e9ac9f84bf8101f1c8b8b0c5145#0272606553f16e9ac9f84bf8101f1c8b8b0c5145"
 dependencies = [
  "deadpool-redis",
  "futures",
@@ -3469,7 +3469,7 @@ dependencies = [
 [[package]]
 name = "telorite-url"
 version = "0.1.0"
-source = "git+https://github.com/Telorite/telorite?rev=d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe#d4eb8c4a01c1ecc17566492e3e3e334c34b1efbe"
+source = "git+https://github.com/Telorite/telorite?rev=0272606553f16e9ac9f84bf8101f1c8b8b0c5145#0272606553f16e9ac9f84bf8101f1c8b8b0c5145"
 dependencies = [
  "url",
 ]
