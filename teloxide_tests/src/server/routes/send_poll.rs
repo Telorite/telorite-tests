@@ -1,11 +1,10 @@
 use std::sync::Mutex;
 
 use actix_web::{web, HttpResponse};
-use chrono::DateTime;
 use serde::Deserialize;
 use teloxide::types::{
     BusinessConnectionId, EffectId, InputPollOption, Me, MessageEntity, ParseMode, PollOption,
-    PollType, ReplyMarkup, ReplyParameters, Seconds,
+    PollType, ReplyMarkup, ReplyParameters, Seconds, Timestamp,
 };
 
 use super::{make_telegram_result, BodyChatId};
@@ -85,7 +84,7 @@ pub async fn send_poll(
     message.open_period = body.open_period;
     message.close_date = body
         .close_date
-        .and_then(|timestamp| DateTime::from_timestamp(timestamp, 0));
+        .and_then(|timestamp| Timestamp::from_second(timestamp).ok());
     message.effect_id = body.message_effect_id.clone();
     message.question_entities = body.question_entities.clone();
 

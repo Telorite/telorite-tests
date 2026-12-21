@@ -1,6 +1,5 @@
 use core::sync::atomic::{AtomicI32, Ordering};
 
-use chrono::{DateTime, Utc};
 use mime::Mime;
 use teloxide::types::*;
 
@@ -26,7 +25,7 @@ macro_rules! MessageCommon {  // Rust was supposed to be used without inheritanc
                 pub reply_to_message: Option<Box<Message>>,
                 pub external_reply: Option<ExternalReplyInfo>,
                 pub quote: Option<TextQuote>,
-                pub edit_date: Option<DateTime<Utc>>,
+                pub edit_date: Option<Timestamp>,
                 pub reply_markup: Option<InlineKeyboardMarkup>,
                 pub is_automatic_forward: bool,
                 pub has_protected_content: bool,
@@ -717,7 +716,7 @@ MessageCommon! {
         pub explanation: Option<String>,
         pub explanation_entities: Option<Vec<MessageEntity>>,
         pub open_period: Option<Seconds>,
-        pub close_date: Option<DateTime<Utc>>,
+        pub close_date: Option<Timestamp>,
     }
 }
 

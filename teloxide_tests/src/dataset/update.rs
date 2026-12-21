@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
+use teloxide::types::Timestamp;
 
-use chrono::{DateTime, Utc};
 use teloxide::types::{
     MessageEntity, Poll, PollId, PollOption, PollType, Seconds, Update, UpdateId, UpdateKind,
 };
@@ -24,7 +24,7 @@ pub struct MockUpdatePoll {
     pub explanation: Option<String>,
     pub explanation_entities: Option<Vec<MessageEntity>>,
     pub open_period: Option<Seconds>,
-    pub close_date: Option<DateTime<Utc>>,
+    pub close_date: Option<Timestamp>,
 }
 
 impl MockUpdatePoll {
