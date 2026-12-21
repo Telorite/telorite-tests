@@ -3,9 +3,9 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use chrono::Utc;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
+use teloxide::types::Timestamp;
 use teloxide::{
     dispatching::{
         dialogue::{self, serializer::Json, ErasedStorage, InMemStorage, SqliteStorage, Storage},
@@ -1264,7 +1264,7 @@ async fn test_edited_message() {
     let edited_message = MockEditedMessage::new(
         mock_message
             .text("/forwardmessage second")
-            .edit_date(Utc::now())
+            .edit_date(Timestamp::now())
             .build(),
     );
     bot.update(edited_message);
@@ -1382,7 +1382,7 @@ mod upstream_audit {
 
     #[tokio::test]
     async fn poll_wire_preserves_absence_timestamp_and_anonymity() {
-        let closes = chrono::DateTime::from_timestamp(Utc::now().timestamp() + 60, 0).unwrap();
+        let closes = Timestamp::from_second(Timestamp::now().as_second() + 60).unwrap();
         let handler = Update::filter_message().endpoint(move |bot: Bot, msg: Message| async move {
             use teloxide::types::InputPollOption;
             let options = || [InputPollOption::new("one"), InputPollOption::new("two")];

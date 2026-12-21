@@ -1,6 +1,5 @@
 use core::sync::atomic::{AtomicI32, Ordering};
 
-use chrono::{DateTime, Utc};
 use teloxide::types::*;
 
 use super::chat::MockPrivateChat;
@@ -19,7 +18,7 @@ macro_rules! Message {
             pub thread_id: Option<ThreadId>,
             pub from: Option<User>,
             pub sender_chat: Option<Chat>,
-            pub date: DateTime<Utc>,
+            pub date: Timestamp,
             pub chat: Chat,
             pub is_topic_message: bool,
             pub via_bot: Option<User>,
@@ -34,7 +33,7 @@ macro_rules! Message {
                     thread_id: None,
                     from: Some(MockUser::new().build()),
                     sender_chat: None,
-                    date: Utc::now(),
+                    date: Timestamp::now(),
                     chat: MockPrivateChat::new().build(),
                     is_topic_message: false,
                     via_bot: None,
@@ -103,14 +102,14 @@ impl MockEditedMessage {
     ///
     /// # Example
     /// ```
-    /// use chrono::Utc;
+    /// use teloxide::types::Timestamp;
     ///
-    /// let message = teloxide_tests::MockMessageText::new().edit_date(Utc::now()).build();
+    /// let message = teloxide_tests::MockMessageText::new().edit_date(Timestamp::now()).build();
     /// let edited_message = teloxide_tests::MockEditedMessage::new(message.clone());
     /// assert_eq!(edited_message.message(), &message);
     pub fn new(mut message: Message) -> Self {
         if let MessageKind::Common(ref mut common) = message.kind {
-            common.edit_date = common.edit_date.or(Some(Utc::now()));
+            common.edit_date = common.edit_date.or(Some(Timestamp::now()));
         }
         Self(message)
     }
@@ -125,12 +124,12 @@ impl crate::dataset::IntoUpdate for MockEditedMessage {
     ///
     /// # Example
     /// ```
-    /// use chrono::Utc;
+    /// use teloxide::types::Timestamp;
     /// use teloxide_tests::IntoUpdate;
     /// use teloxide::types::{UpdateId, UpdateKind};
     /// use std::sync::atomic::AtomicI32;
     ///
-    /// let message = teloxide_tests::MockMessageText::new().edit_date(Utc::now()).build();
+    /// let message = teloxide_tests::MockMessageText::new().edit_date(Timestamp::now()).build();
     /// let edited_message = teloxide_tests::MockEditedMessage::new(message.clone());
     /// let update = edited_message.into_update(&AtomicI32::new(42))[0].clone();
     ///
@@ -189,6 +188,7 @@ impl MockMessageDice {
                 emoji: self.emoji,
                 value: self.value,
             },
+            reply_to_message: None,
         }))
     }
 }
@@ -250,6 +250,7 @@ impl MockMessageInvoice {
                     currency: self.currency,
                     total_amount: self.total_amount,
                 },
+                reply_to_message: None,
             }))
     }
 }

@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use teloxide::types::*;
 
 use super::MockUser;
@@ -24,7 +23,7 @@ macro_rules! ChatFullInfo {
             pub profile_accent_color_id: Option<u8>,
             pub profile_background_custom_emoji_id: Option<CustomEmojiId>,
             pub emoji_status_custom_emoji_id: Option<CustomEmojiId>,
-            pub emoji_status_expiration_date: Option<DateTime<Utc>>,
+            pub emoji_status_expiration_date: Option<Timestamp>,
             pub has_visible_history: bool,
             pub max_reaction_count: u8,
             pub accepted_gift_types: AcceptedGiftTypes,

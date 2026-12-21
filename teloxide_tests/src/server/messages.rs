@@ -110,9 +110,8 @@ impl Messages {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
     use serial_test::serial;
-    use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup, MessageId};
+    use teloxide::types::{InlineKeyboardButton, InlineKeyboardMarkup, MessageId, Timestamp};
 
     use super::*;
     use crate::dataset::*;
@@ -146,7 +145,7 @@ mod tests {
     #[serial]
     fn test_edit_message() {
         let mut messages = Messages::default();
-        let date = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
+        let date = Timestamp::from_second(1_577_836_800).unwrap();
         messages.add_message(
             message_common::MockMessageText::new()
                 .text("123")
